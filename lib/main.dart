@@ -6,6 +6,9 @@ import 'core/auth/auth_state.dart';
 import 'core/nav/menu.dart';
 import 'core/theme/glass.dart';
 import 'features/auth/login_screen.dart';
+import 'features/activity/activity_screens.dart';
+import 'features/activity/meetings_summary_screen.dart';
+import 'features/activity/screenshots_screen.dart';
 import 'features/attendance/attendance_screen.dart';
 import 'features/attendance/visits_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
@@ -26,6 +29,10 @@ final implemented = <String, Widget Function()>{
   '/best-employees': () => const BestEmployeesScreen(),
   '/expense-claims': () => const ExpenseClaimsScreen(),
   '/payroll': () => const PayrollScreen(),
+  '/activity': () => const MyActivityScreen(),
+  '/activity-report': () => const ActivityReportScreen(),
+  '/screenshots': () => const ScreenshotsScreen(),
+  '/meeting-summaries': () => const MeetingSummariesScreen(),
   '/attendance': () => const AttendanceScreen(),
   '/punch-request': () => const PunchRequestScreen(),
   '/leave-request': () => const LeaveScreen(),

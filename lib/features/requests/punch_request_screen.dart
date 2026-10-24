@@ -22,18 +22,23 @@ class PunchRequestScreen extends ConsumerWidget {
     final reason = TextEditingController(text: asStr(existing?['reason']));
     return showFormSheet(
       context,
-      title: existing == null ? 'New punch request' : 'Edit punch request',
+      title: existing == null ? 'New Punch Request' : 'Edit Punch Request',
+      submitLabel: existing == null ? 'Submit Request' : 'Save Changes',
       fields: (set) => [
         if (existing == null)
           DropdownButtonFormField<String>(
             initialValue: type,
-            decoration: const InputDecoration(labelText: 'Type'),
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Request Type *'),
             items: [for (final e in _types.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
             onChanged: (v) => set(() => type = v ?? type),
           ),
-        DateField(label: 'Date', value: date, onChanged: (v) => set(() => date = v), last: DateTime.now()),
-        TimeField(label: 'Time', value: time, onChanged: (v) => set(() => time = v)),
-        TextField(controller: reason, maxLength: 255, decoration: const InputDecoration(labelText: 'Reason')),
+        Row(children: [
+          Expanded(child: DateField(label: 'Select Date', value: date, onChanged: (v) => set(() => date = v), last: DateTime.now())),
+          const SizedBox(width: 10),
+          Expanded(child: TimeField(label: 'Time', value: time, onChanged: (v) => set(() => time = v))),
+        ]),
+        TextField(controller: reason, maxLength: 255, maxLines: 3, decoration: const InputDecoration(labelText: 'Reason', hintText: 'Please provide a reason for your punch request')),
       ],
       onSubmit: () async {
         if (date == null || time == null || reason.text.trim().isEmpty) {

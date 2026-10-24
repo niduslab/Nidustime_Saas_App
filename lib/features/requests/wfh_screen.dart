@@ -16,17 +16,22 @@ class WfhScreen extends ConsumerWidget {
     final today = DateTime.tryParse(tenantToday(ref.session)) ?? DateTime.now();
     return showFormSheet(
       context,
-      title: 'New work from home request',
+      title: 'New Work Arrangement Request',
+      submitLabel: 'Submit Request',
       fields: (set) => [
         DropdownButtonFormField<String>(
           initialValue: mode,
-          decoration: const InputDecoration(labelText: 'Work mode'),
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Work mode *'),
           items: const [DropdownMenuItem(value: 'remote', child: Text('Remote')), DropdownMenuItem(value: 'field', child: Text('Field'))],
           onChanged: (v) => set(() => mode = v ?? mode),
         ),
-        DateField(label: 'Start date', value: start, first: today, onChanged: (v) => set(() => start = v)),
-        DateField(label: 'End date', value: end, first: today, onChanged: (v) => set(() => end = v)),
-        TextField(controller: reason, maxLength: 1000, maxLines: 3, decoration: const InputDecoration(labelText: 'Reason')),
+        Row(children: [
+          Expanded(child: DateField(label: 'Start Date', value: start, first: today, onChanged: (v) => set(() => start = v))),
+          const SizedBox(width: 10),
+          Expanded(child: DateField(label: 'End Date', value: end, first: today, onChanged: (v) => set(() => end = v))),
+        ]),
+        TextField(controller: reason, maxLength: 1000, maxLines: 3, decoration: const InputDecoration(labelText: 'Reason', hintText: 'Why do you need to work away from the office?')),
       ],
       onSubmit: () async {
         if (start == null || end == null || reason.text.trim().isEmpty) throw 'Dates and reason are required';

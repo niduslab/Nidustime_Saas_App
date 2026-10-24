@@ -20,23 +20,39 @@ class OvertimeScreen extends ConsumerWidget {
     final reason = TextEditingController(text: asStr(existing?['reason']));
     return showFormSheet(
       context,
-      title: existing == null ? 'New overtime request' : 'Edit overtime request',
-      fields: (set) => [
-        DateField(label: 'Date', value: date, onChanged: (v) => set(() => date = v)),
-        Row(children: [
-          Expanded(child: TimeField(label: 'Start', value: start, onChanged: (v) => set(() => start = v))),
-          const SizedBox(width: 12),
-          Expanded(child: TimeField(label: 'End', value: end, onChanged: (v) => set(() => end = v))),
-        ]),
-        DropdownButtonFormField<String>(
-          initialValue: comp,
-          decoration: const InputDecoration(labelText: 'Compensation'),
-          items: [for (final e in _comp.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-          onChanged: (v) => set(() => comp = v ?? comp),
-        ),
-        SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Voluntary'), value: voluntary, onChanged: (v) => set(() => voluntary = v)),
-        TextField(controller: reason, maxLength: 500, decoration: const InputDecoration(labelText: 'Reason')),
-      ],
+      title: existing == null ? 'New Overtime Request' : 'Edit Overtime Request',
+      submitLabel: existing == null ? 'Submit Request' : 'Save Changes',
+      fields: (set) {
+        // Live duration so the employee sees what will be requested.
+        String duration() {
+          if (start == null || end == null) return '--';
+          int m(String t) => int.parse(t.substring(0, 2)) * 60 + int.parse(t.substring(3, 5));
+          final d = m(end!) - m(start!);
+          return d <= 0 ? 'End must be after start' : fmtMinutes(d);
+        }
+
+        return [
+          DateField(label: 'Select Date', value: date, onChanged: (v) => set(() => date = v)),
+          Row(children: [
+            Expanded(child: TimeField(label: 'Start Time', value: start, onChanged: (v) => set(() => start = v))),
+            const SizedBox(width: 10),
+            Expanded(child: TimeField(label: 'End Time', value: end, onChanged: (v) => set(() => end = v))),
+          ]),
+          InputDecorator(
+            decoration: const InputDecoration(labelText: 'Duration Display *'),
+            child: Text(duration(), style: const TextStyle(fontWeight: FontWeight.w700)),
+          ),
+          DropdownButtonFormField<String>(
+            initialValue: comp,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Compensation Type'),
+            items: [for (final e in _comp.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+            onChanged: (v) => set(() => comp = v ?? comp),
+          ),
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Voluntary'), value: voluntary, onChanged: (v) => set(() => voluntary = v)),
+          TextField(controller: reason, maxLength: 500, maxLines: 3, decoration: const InputDecoration(labelText: 'Reason', hintText: 'Enter reason for overtime request')),
+        ];
+      },
       onSubmit: () async {
         if (date == null || start == null || end == null || reason.text.trim().isEmpty) {
           throw 'Date, start, end and reason are required';

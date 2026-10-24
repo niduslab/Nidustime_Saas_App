@@ -1,0 +1,350 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../api/api_client.dart';
+import '../api/json.dart';
+import '../auth/auth_state.dart';
+import '../theme/glass.dart';
+import '../time/tenant_time.dart';
+
+extension RefApi on WidgetRef {
+  ApiClient get api => read(authProvider.notifier).client;
+  Session get session => read(authProvider).session!;
+}
+
+void toast(BuildContext context, String msg, {bool error = false}) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      content: Text(msg),
+      backgroundColor: error ? Theme.of(context).colorScheme.error : null,
+    ));
+}
+
+/// Page frame used by every module: title bar + body + optional floating action.
+class ScreenFrame extends StatelessWidget {
+  const ScreenFrame({super.key, required this.title, required this.child, this.action, this.bottom});
+  final String title;
+  final Widget child;
+  final Widget? action;
+  final PreferredSizeWidget? bottom;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(children: [
+      Column(children: [
+        AppBar(title: Text(title), bottom: bottom),
+        Expanded(child: child),
+      ]),
+      if (action != null) Positioned(right: 20, bottom: 100, child: action!),
+    ]);
+  }
+}
+
+Color statusColor(String s) {
+  switch (s.toLowerCase()) {
+    case 'approved':
+    case 'present':
+    case 'completed':
+    case 'active':
+      return const Color(0xFF2E9E5B);
+    case 'pending':
+    case 'late':
+      return const Color(0xFFE09A1A);
+    case 'rejected':
+    case 'absent':
+      return const Color(0xFFD64545);
+    default:
+      return const Color(0xFF7A869A);
+  }
+}
+
+class StatusChip extends StatelessWidget {
+  const StatusChip(this.status, {super.key});
+  final String status;
+  @override
+  Widget build(BuildContext context) {
+    final c = statusColor(status);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(color: c.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(20)),
+      child: Text(status, style: TextStyle(color: c, fontSize: 12, fontWeight: FontWeight.w600)),
+    );
+  }
+}
+
+/// Extracts the row list from `{data:{data:[...],pagination}}`, `{data:[...]}`
+/// or a bare list, and the last page if the server reports one.
+({List<Map<String, dynamic>> rows, int? lastPage}) parsePage(dynamic res) {
+  final d = unwrap(res);
+  List rows;
+  int? last;
+  if (d is Map) {
+    rows = asList(d['data']);
+    final p = d['pagination'] ?? d['meta'] ?? d;
+    if (p is Map) last = int.tryParse('${p['last_page'] ?? p['total_pages'] ?? ''}');
+  } else {
+    rows = asList(d);
+  }
+  return (rows: rows.map(asMap).toList(), lastPage: last);
+}
+
+class StatusFilter extends StatelessWidget {
+  const StatusFilter({super.key, required this.value, required this.onChanged});
+  final String? value;
+  final ValueChanged<String?> onChanged;
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 44,
+      child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16), children: [
+        for (final s in const [null, 'pending', 'approved', 'rejected'])
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ChoiceChip(label: Text(s ?? 'All'), selected: value == s, onSelected: (_) => onChanged(s)),
+          ),
+      ]),
+    );
+  }
+}
+
+/// Generic paged request list (punch / leave / overtime / WFH).
+class RequestList extends ConsumerStatefulWidget {
+  const RequestList({
+    super.key,
+    required this.title,
+    required this.path,
+    required this.itemBuilder,
+    this.onCreate,
+    this.extraQuery,
+    this.header,
+    this.statusParam = 'status',
+  });
+  final String title;
+  final String Function(int employeeId) path;
+  final Widget Function(BuildContext, Map<String, dynamic> row, Future<void> Function() reload) itemBuilder;
+
+  /// Opens the create form; returns true when a record was created.
+  final Future<bool> Function(BuildContext)? onCreate;
+  final Map<String, dynamic> Function()? extraQuery;
+  final Widget Function(BuildContext)? header;
+  final String statusParam;
+
+  @override
+  ConsumerState<RequestList> createState() => _RequestListState();
+}
+
+class _RequestListState extends ConsumerState<RequestList> {
+  final _rows = <Map<String, dynamic>>[];
+  String? _status;
+  int _page = 1;
+  bool _more = true, _busy = false;
+  String? _error;
+  final _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(() {
+      if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 300) _fetch();
+    });
+    _reload();
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _reload() async {
+    _rows.clear();
+    _page = 1;
+    _more = true;
+    _error = null;
+    await _fetch();
+  }
+
+  Future<void> _fetch() async {
+    if (_busy || !_more) return;
+    setState(() => _busy = true);
+    try {
+      final id = ref.session.employeeId;
+      if (id == null) throw ApiException('No employee record for this account');
+      final res = await ref.api.get(widget.path(id), query: {
+        'page': _page,
+        'limit': 20,
+        'per_page': 20,
+        if (_status != null) widget.statusParam: _status,
+        ...?widget.extraQuery?.call(),
+      });
+      final p = parsePage(res);
+      _rows.addAll(p.rows);
+      _more = p.lastPage != null ? _page < p.lastPage! : p.rows.length >= 20;
+      _page++;
+    } catch (e) {
+      _error = '$e';
+      _more = false;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ScreenFrame(
+      title: widget.title,
+      action: widget.onCreate == null
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: () async {
+                if (await widget.onCreate!(context)) _reload();
+              },
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('New'),
+            ),
+      child: Column(children: [
+        StatusFilter(value: _status, onChanged: (s) {
+          _status = s;
+          _reload();
+        }),
+        if (widget.header != null) widget.header!(context),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: _reload,
+            child: _error != null && _rows.isEmpty
+                ? ListView(children: [
+                    Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: GlassCard(
+                        child: Column(children: [
+                          Text(_error!, textAlign: TextAlign.center),
+                          const SizedBox(height: 12),
+                          FilledButton(onPressed: _reload, child: const Text('Retry')),
+                        ]),
+                      ),
+                    ),
+                  ])
+                : _rows.isEmpty && !_busy
+                    ? ListView(children: const [Padding(padding: EdgeInsets.all(48), child: Center(child: Text('No requests yet')))])
+                    : ListView.builder(
+                        controller: _scroll,
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 160),
+                        itemCount: _rows.length + (_busy ? 1 : 0),
+                        itemBuilder: (c, i) => i >= _rows.length
+                            ? const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))
+                            : Padding(padding: const EdgeInsets.only(bottom: 10), child: widget.itemBuilder(c, _rows[i], _reload)),
+                      ),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Bottom-sheet form shell with duplicate-submit protection.
+Future<bool> showFormSheet(
+  BuildContext context, {
+  required String title,
+  required List<Widget> Function(StateSetter) fields,
+  required Future<void> Function() onSubmit,
+  String submitLabel = 'Submit',
+}) async {
+  final ok = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (ctx) {
+      var busy = false;
+      return StatefulBuilder(builder: (ctx, set) {
+        return Padding(
+          padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(title, style: Theme.of(ctx).textTheme.titleLarge),
+              const SizedBox(height: 16),
+              ...fields(set).expand((w) => [w, const SizedBox(height: 12)]),
+              FilledButton(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        set(() => busy = true);
+                        try {
+                          await onSubmit();
+                          if (ctx.mounted) Navigator.pop(ctx, true);
+                        } catch (e) {
+                          if (ctx.mounted) toast(ctx, '$e', error: true);
+                          set(() => busy = false);
+                        }
+                      },
+                child: busy ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Text(submitLabel),
+              ),
+            ]),
+          ),
+        );
+      });
+    },
+  );
+  return ok ?? false;
+}
+
+class DateField extends StatelessWidget {
+  const DateField({super.key, required this.label, required this.value, required this.onChanged, this.first, this.last});
+  final String label;
+  final String? value;
+  final ValueChanged<String> onChanged;
+  final DateTime? first, last;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      readOnly: true,
+      controller: TextEditingController(text: value ?? ''),
+      decoration: InputDecoration(labelText: label, suffixIcon: const Icon(Icons.calendar_today_rounded, size: 18)),
+      onTap: () async {
+        final now = DateTime.now();
+        final d = await showDatePicker(
+          context: context,
+          initialDate: DateTime.tryParse(value ?? '') ?? now,
+          firstDate: first ?? DateTime(now.year - 1),
+          lastDate: last ?? DateTime(now.year + 2),
+        );
+        if (d != null) onChanged(ymd(d));
+      },
+    );
+  }
+}
+
+class TimeField extends StatelessWidget {
+  const TimeField({super.key, required this.label, required this.value, required this.onChanged});
+  final String label;
+  final String? value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextField(
+      readOnly: true,
+      controller: TextEditingController(text: value ?? ''),
+      decoration: InputDecoration(labelText: label, suffixIcon: const Icon(Icons.schedule_rounded, size: 18)),
+      onTap: () async {
+        final t = await showTimePicker(context: context, initialTime: TimeOfDay.now());
+        if (t != null) onChanged('${two(t.hour)}:${two(t.minute)}');
+      },
+    );
+  }
+}
+
+Future<bool> confirm(BuildContext context, String message, {String action = 'Confirm'}) async {
+  final r = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      content: Text(message),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Back')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(action)),
+      ],
+    ),
+  );
+  return r ?? false;
+}

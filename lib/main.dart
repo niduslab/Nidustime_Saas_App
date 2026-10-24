@@ -6,14 +6,30 @@ import 'core/auth/auth_state.dart';
 import 'core/nav/menu.dart';
 import 'core/theme/glass.dart';
 import 'features/auth/login_screen.dart';
+import 'features/attendance/attendance_screen.dart';
+import 'features/attendance/visits_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
 import 'features/performance/best_employees_screen.dart';
+import 'features/requests/leave_screen.dart';
+import 'features/requests/overtime_screen.dart';
+import 'features/requests/punch_request_screen.dart';
+import 'features/requests/wfh_screen.dart';
 import 'features/shell/shell.dart';
+import 'features/time/holiday_screen.dart';
+import 'features/time/time_wallet_screen.dart';
 
 /// Modules with a real screen. Anything absent falls back to [ModuleStub].
 final implemented = <String, Widget Function()>{
   '/': () => const DashboardScreen(),
   '/best-employees': () => const BestEmployeesScreen(),
+  '/attendance': () => const AttendanceScreen(),
+  '/punch-request': () => const PunchRequestScreen(),
+  '/leave-request': () => const LeaveScreen(),
+  '/overtime-request': () => const OvertimeScreen(),
+  '/work-from-home': () => const WfhScreen(),
+  '/visits': () => const VisitsScreen(),
+  '/time-wallet': () => const TimeWalletScreen(),
+  '/holidays': () => const HolidayScreen(),
 };
 
 void main() => runApp(const ProviderScope(child: NidusApp()));

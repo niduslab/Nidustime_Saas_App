@@ -14,6 +14,9 @@ class Session {
     required this.permissions,
     required this.roles,
     this.employeeId,
+    this.shiftId,
+    this.tenantTimezone = 'UTC',
+    this.employeeTimezone,
   });
   final String baseUrl;
   final String tenant;
@@ -22,6 +25,9 @@ class Session {
   final Set<String> permissions;
   final List<String> roles;
   final int? employeeId;
+  final int? shiftId;
+  final String tenantTimezone;
+  final String? employeeTimezone;
 
   /// Permissions are snapshotted at login (backend has no refresh endpoint).
   bool can(String permission) => permissions.contains(permission);
@@ -59,6 +65,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
     final perms = await _store.read(key: 'permissions');
     final roles = await _store.read(key: 'roles');
     final empId = await _store.read(key: 'employeeId');
+    final shiftId = await _store.read(key: 'shiftId');
+    final tenantTz = await _store.read(key: 'tenantTz');
+    final employeeTz = await _store.read(key: 'employeeTz');
     if (token != null && tenant.isNotEmpty && name != null) {
       final s = Session(
         baseUrl: baseUrl,
@@ -68,6 +77,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
         permissions: (perms ?? '').split('\n').where((e) => e.isNotEmpty).toSet(),
         roles: (roles ?? '').split('\n').where((e) => e.isNotEmpty).toList(),
         employeeId: int.tryParse(empId ?? ''),
+        shiftId: int.tryParse(shiftId ?? ''),
+        tenantTimezone: tenantTz ?? 'UTC',
+        employeeTimezone: (employeeTz ?? '').isEmpty ? null : employeeTz,
       );
       _bind(s);
       state = AuthState(session: s, loading: false, baseUrl: baseUrl, tenant: tenant);
@@ -113,6 +125,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
       permissions: perms,
       roles: roles,
       employeeId: int.tryParse('${emp?['id']}'),
+      shiftId: int.tryParse('${emp?['shift_id']}'),
+      tenantTimezone: '${(user['tenantSettings'] as Map?)?['timezone'] ?? 'UTC'}',
+      employeeTimezone: (emp?['timezone'] as String?)?.isNotEmpty == true ? emp!['timezone'] as String : null,
     );
     await _store.write(key: 'baseUrl', value: baseUrl);
     await _store.write(key: 'tenant', value: tenant);
@@ -121,6 +136,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
     await _store.write(key: 'permissions', value: perms.join('\n'));
     await _store.write(key: 'roles', value: roles.join('\n'));
     await _store.write(key: 'employeeId', value: s.employeeId?.toString() ?? '');
+    await _store.write(key: 'shiftId', value: s.shiftId?.toString() ?? '');
+    await _store.write(key: 'tenantTz', value: s.tenantTimezone);
+    await _store.write(key: 'employeeTz', value: s.employeeTimezone ?? '');
     _bind(s);
     state = AuthState(session: s, loading: false, baseUrl: baseUrl, tenant: tenant);
   }
@@ -131,7 +149,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         await _client!.get('logout');
       } catch (_) {}
     }
-    for (final k in ['token', 'userName', 'permissions', 'roles', 'employeeId']) {
+    for (final k in ['token', 'userName', 'permissions', 'roles', 'employeeId', 'shiftId', 'tenantTz', 'employeeTz']) {
       await _store.delete(key: k);
     }
     _client = null;

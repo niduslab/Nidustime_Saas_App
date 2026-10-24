@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/json.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/theme/glass.dart';
+import '../../core/ui/kit.dart';
 
 class BestEmployeesScreen extends ConsumerStatefulWidget {
   const BestEmployeesScreen({super.key});
@@ -26,7 +27,7 @@ class _BestEmployeesScreenState extends ConsumerState<BestEmployeesScreen> {
   Widget build(BuildContext context) {
     final myId = ref.watch(authProvider).session?.employeeId;
     return Column(children: [
-      AppBar(title: const Text('Best Employees')),
+      AppBar(leading: const MenuButton(), title: const Text('Best Employees')),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: SegmentedButton<String>(

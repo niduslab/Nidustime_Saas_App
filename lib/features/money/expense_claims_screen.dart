@@ -202,6 +202,7 @@ class _ExpenseClaimsScreenState extends ConsumerState<ExpenseClaimsScreen> {
 
   Future<void> _detail(BuildContext context, Map<String, dynamic> claim, Future<void> Function() reload) {
     return showModalBottomSheet(
+      useRootNavigator: true, // above the shell nav bar, not under it
       context: context,
       isScrollControlled: true,
       showDragHandle: true,

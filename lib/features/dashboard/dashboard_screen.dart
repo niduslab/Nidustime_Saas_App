@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/api/json.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/theme/glass.dart';
+import '../../core/ui/kit.dart';
 import '../attendance/punch_card.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
@@ -37,7 +38,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
           children: [
-            Text('Hello, $name', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
+            Row(children: [
+              const MenuButton(),
+              Expanded(child: Text('Hello, $name', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700))),
+            ]),
             const SizedBox(height: 16),
             const PunchClockCard(),
             const SizedBox(height: 12),

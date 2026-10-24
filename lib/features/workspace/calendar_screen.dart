@@ -120,6 +120,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 padding: const EdgeInsets.all(8),
                 child: GridView.builder(
                   shrinkWrap: true,
+                  padding: EdgeInsets.zero, // else GridView adds the shell bottom-bar inset as a gap
                   physics: const NeverScrollableScrollPhysics(),
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, childAspectRatio: 0.9),
                   itemCount: lead + days,
@@ -164,6 +165,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
   void _day(BuildContext context, String key, List<_Ev> evs) {
     showModalBottomSheet(
+      useRootNavigator: true, // above the shell nav bar, not under it
       context: context,
       showDragHandle: true,
       builder: (_) => Padding(

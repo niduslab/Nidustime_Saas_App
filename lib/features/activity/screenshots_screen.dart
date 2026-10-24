@@ -123,6 +123,7 @@ class _ShotsBodyState extends ConsumerState<_ShotsBody> {
                         Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(e.key, style: Theme.of(context).textTheme.titleSmall)),
                         GridView.builder(
                           shrinkWrap: true,
+                          padding: EdgeInsets.zero, // else GridView adds the shell bottom-bar inset as a gap
                           physics: const NeverScrollableScrollPhysics(),
                           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 6, mainAxisSpacing: 6, childAspectRatio: 1.4),
                           itemCount: e.value.length,

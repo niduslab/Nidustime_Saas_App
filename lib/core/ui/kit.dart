@@ -39,7 +39,7 @@ class ScreenFrame extends StatelessWidget {
       Column(children: [
         // Outside a Scaffold the AppBar gets unbounded height; with a TabBar
         // that crashes layout, so give it its exact preferred height.
-        SizedBox(height: kToolbarHeight + (bottom?.preferredSize.height ?? 0), child: AppBar(title: Text(title), bottom: bottom)),
+        SizedBox(height: kToolbarHeight + (bottom?.preferredSize.height ?? 0), child: AppBar(leading: const MenuButton(), title: Text(title), bottom: bottom)),
         Expanded(child: child),
       ]),
       if (action != null) Positioned(right: 20, bottom: 100, child: action!),
@@ -266,8 +266,10 @@ Future<bool> showFormSheet(
   String submitLabel = 'Submit',
 }) async {
   final ok = await showModalBottomSheet<bool>(
+    useRootNavigator: true, // above the shell nav bar, not under it
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: true,
     builder: (ctx) {
       var busy = false;
@@ -276,8 +278,11 @@ Future<bool> showFormSheet(
           padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text(title, style: Theme.of(ctx).textTheme.titleLarge),
-              const SizedBox(height: 16),
+              Row(children: [
+                Expanded(child: Text(title, style: Theme.of(ctx).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800))),
+                IconButton(icon: const Icon(Icons.close_rounded), tooltip: 'Close', onPressed: () => Navigator.pop(ctx, false)),
+              ]),
+              const SizedBox(height: 8),
               ...fields(set).expand((w) => [w, const SizedBox(height: 12)]),
               FilledButton(
                 onPressed: busy
@@ -378,4 +383,18 @@ Future<void> openRemoteFile(WidgetRef ref, BuildContext context, String path, St
   } catch (e) {
     if (context.mounted) toast(context, '$e', error: true);
   }
+}
+
+/// Top-left button that opens the shell's menu drawer.
+class MenuButton extends StatelessWidget {
+  const MenuButton({super.key});
+  @override
+  Widget build(BuildContext context) => IconButton(
+        icon: const Icon(Icons.menu_rounded),
+        tooltip: 'Menu',
+        onPressed: () {
+          final s = Scaffold.maybeOf(context);
+          if (s != null && s.hasDrawer) s.openDrawer();
+        },
+      );
 }

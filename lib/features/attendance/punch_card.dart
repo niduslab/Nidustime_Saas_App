@@ -358,6 +358,7 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
             const SizedBox(height: 8),
             GridView(
               shrinkWrap: true,
+              padding: EdgeInsets.zero, // else GridView adds the shell bottom-bar inset as a gap
               physics: const NeverScrollableScrollPhysics(),
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: 54),
               children: [

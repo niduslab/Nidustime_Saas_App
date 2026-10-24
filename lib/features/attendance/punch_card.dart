@@ -225,10 +225,14 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
       }, path == 'break-start' ? 'Break started' : 'Back to work');
 
   static const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  String _clockText() {
-    final d = displayWall('${ymd(_now)} ${two(_now.hour)}:${two(_now.minute)}:${two(_now.second)}', ref.session) ?? _now;
-    return '${_days[d.weekday - 1]}, ${two(d.month)}/${two(d.day)}/${d.year}   ${hm12(d, seconds: true)}';
+  DateTime get _shown => displayWall('${ymd(_now)} ${two(_now.hour)}:${two(_now.minute)}:${two(_now.second)}', ref.session) ?? _now;
+
+  /// Raw tenant wall clock (no timezone conversion) so it can be subtracted from [_now].
+  DateTime? _wall(dynamic v) {
+    final s = asStr(v);
+    return s.length < 19 ? null : DateTime.tryParse(s.substring(0, 19).replaceFirst(' ', 'T'));
   }
 
   @override
@@ -253,6 +257,7 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
         final t = snap.data!;
         final a = t.attendance;
         final s = ref.session;
+        final theme = Theme.of(context);
         final shift = asMap(a['shift']);
         final clockIn = displayWall(asStr(a['clock_in']), s);
         final clockOut = displayWall(asStr(a['clock_out']), s);
@@ -263,62 +268,84 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
         final available = _available(a);
         final selected = _selected ?? _default(a);
         final inNow = clockIn != null && clockOut == null;
+        final finished = clockIn != null && clockOut != null;
         final onBreak = t.brk['on_break'] == true;
         final recorded = {_Punch.timeIn: clockIn, _Punch.timeOut: clockOut, _Punch.mealStart: mealStart, _Punch.mealEnd: mealEnd};
 
+        // Elapsed (live while in) or total worked (once out), from the raw wall clock.
+        final rawIn = _wall(a['clock_in']);
+        final rawOut = _wall(a['clock_out']);
+        int? workedMin;
+        if (rawIn != null) workedMin = (rawOut ?? _now).difference(rawIn).inMinutes;
+        if (finished && a['total_worked_minutes'] != null) workedMin = asInt(a['total_worked_minutes']);
+
         return GlassCard(
-          padding: const EdgeInsets.all(18),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(Icons.access_time_rounded, color: brand, size: 28),
+            // Header
+            Row(children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(color: brand.withValues(alpha: 0.12), shape: BoxShape.circle),
+                child: const Icon(Icons.access_time_filled_rounded, color: brand, size: 20),
+              ),
               const SizedBox(width: 10),
-              Expanded(child: Text('Punch Clock', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800))),
+              Expanded(child: Text('Punch Clock', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800))),
               if (shift.isNotEmpty)
                 Flexible(
-                  child: Text(
-                    '${asStr(shift['name'])}: ${_shiftTime(shift['start_time'])} – ${_shiftTime(shift['end_time'])}',
-                    textAlign: TextAlign.end,
-                    style: Theme.of(context).textTheme.bodySmall,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(color: const Color(0xFFF1F3F9), borderRadius: BorderRadius.circular(20)),
+                    child: Text('${_shiftTime(shift['start_time'])} – ${_shiftTime(shift['end_time'])}',
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF51597A))),
                   ),
                 ),
             ]),
-            const SizedBox(height: 14),
-            Text('Logged Time:', style: Theme.of(context).textTheme.labelMedium),
-            const SizedBox(height: 2),
-            Text(_clockText(), style: const TextStyle(fontFamily: 'monospace', fontSize: 15, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 12),
+            // Live clock
+            Center(
+              child: Column(children: [
+                Text(hm12(_shown, seconds: true),
+                    style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: 0.5, fontFeatures: [FontFeature.tabularFigures()])),
+                const SizedBox(height: 2),
+                Text('${_days[_shown.weekday - 1]}, ${_months[_shown.month - 1]} ${_shown.day}, ${_shown.year}'
+                    '${shift.isNotEmpty ? '  ·  ${asStr(shift['name'])}' : ''}',
+                    style: theme.textTheme.bodySmall?.copyWith(color: const Color(0xFF6B7391))),
+              ]),
+            ),
+            const SizedBox(height: 12),
+            // Status of the day
+            _statusStrip(clockIn: clockIn, clockOut: clockOut, workedMin: workedMin, onBreak: onBreak, finished: finished),
             if (lateMin > 0) ...[
-              const SizedBox(height: 14),
+              const SizedBox(height: 8),
               Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: const Color(0xFFFFF1F1), border: Border.all(color: const Color(0xFFF7C9C9)), borderRadius: BorderRadius.circular(14)),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Icon(Icons.error_outline_rounded, color: Color(0xFFD64545), size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Text('Late Arrival', style: TextStyle(color: Color(0xFFB42318), fontWeight: FontWeight.w700)),
-                      Text('You clocked in $lateMin min after your shift started.', style: const TextStyle(color: Color(0xFFD64545), fontSize: 12.5)),
-                    ]),
-                  ),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(color: const Color(0xFFFFF1F1), border: Border.all(color: const Color(0xFFF7C9C9)), borderRadius: BorderRadius.circular(12)),
+                child: Row(children: [
+                  const Icon(Icons.error_outline_rounded, color: Color(0xFFD64545), size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text('Late arrival · clocked in $lateMin min after shift start', style: const TextStyle(color: Color(0xFFB42318), fontSize: 12.5, fontWeight: FontWeight.w600))),
                 ]),
               ),
             ],
             if (inNow) ...[
-              const SizedBox(height: 14),
+              const SizedBox(height: 8),
               Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(color: Colors.white, border: Border.all(color: const Color(0xFFE3E7F2)), borderRadius: BorderRadius.circular(14)),
+                padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+                decoration: BoxDecoration(color: Colors.white, border: Border.all(color: const Color(0xFFE3E7F2)), borderRadius: BorderRadius.circular(12)),
                 child: Row(children: [
-                  Icon(onBreak ? Icons.pause_circle_rounded : Icons.play_circle_outline_rounded, color: onBreak ? const Color(0xFFE09A1A) : Colors.black54),
-                  const SizedBox(width: 10),
+                  Icon(onBreak ? Icons.pause_circle_rounded : Icons.work_outline_rounded, size: 20, color: onBreak ? const Color(0xFFE09A1A) : const Color(0xFF51597A)),
+                  const SizedBox(width: 8),
                   Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(onBreak ? 'On break' : 'Working', style: const TextStyle(fontWeight: FontWeight.w700)),
-                      Text(asInt(t.brk['break_minutes_today']) > 0 ? 'Break today: ${fmtMinutes(asInt(t.brk['break_minutes_today']))}' : 'No breaks taken today', style: Theme.of(context).textTheme.bodySmall),
-                    ]),
+                    child: Text(
+                      onBreak
+                          ? 'On break'
+                          : (asInt(t.brk['break_minutes_today']) > 0 ? 'Working · breaks ${fmtMinutes(asInt(t.brk['break_minutes_today']))}' : 'Working · no breaks yet'),
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    ),
                   ),
-                  OutlinedButton.icon(
+                  TextButton.icon(
                     onPressed: _acting ? null : () => _break(onBreak ? 'break-resume' : 'break-start'),
                     icon: Icon(onBreak ? Icons.play_arrow_rounded : Icons.pause_rounded, size: 18),
                     label: Text(onBreak ? 'Resume' : 'Break'),
@@ -326,47 +353,80 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
                 ]),
               ),
             ],
-            const SizedBox(height: 16),
-            Text.rich(TextSpan(children: [
-              TextSpan(text: '* ', style: TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w700)),
-              const TextSpan(text: 'Punch Type:', style: TextStyle(fontWeight: FontWeight.w700)),
-            ])),
+            const SizedBox(height: 14),
+            Text('Punch type', style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700, color: const Color(0xFF39406A))),
             const SizedBox(height: 8),
-            GridView.count(
-              crossAxisCount: 2,
+            GridView(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 10,
-              crossAxisSpacing: 10,
-              childAspectRatio: 1.9,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: 54),
               children: [
-                for (final p in _Punch.values)
-                  _tile(p, enabled: available.contains(p), selected: selected == p, time: recorded[p]),
+                for (final p in _Punch.values) _tile(p, enabled: available.contains(p), selected: selected == p && available.contains(p), time: recorded[p]),
               ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             Row(children: [
               Expanded(
                 flex: 3,
-                child: FilledButton(
+                child: FilledButton.icon(
                   onPressed: _acting || selected == null || !available.contains(selected) ? null : () => _save(selected),
-                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25))),
-                  child: _acting ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Save Punch', style: TextStyle(fontWeight: FontWeight.w700)),
+                  icon: _acting
+                      ? const SizedBox(height: 16, width: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                      : const Icon(Icons.fingerprint_rounded, size: 20),
+                  label: Text(selected != null && available.contains(selected) ? 'Save ${_label[selected]}' : (finished ? 'Done for today' : 'Save Punch'),
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 8),
               Expanded(
-                flex: 2,
+                flex: 1,
                 child: OutlinedButton(
-                  onPressed: _acting ? null : () => setState(() => _selected = null),
-                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25))),
-                  child: const Text('Cancel'),
+                  onPressed: _acting || _selected == null ? null : () => setState(() => _selected = null),
+                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46), padding: EdgeInsets.zero, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                  child: const Text('Reset'),
                 ),
               ),
             ]),
           ]),
         );
       },
+    );
+  }
+
+  Widget _statusStrip({required DateTime? clockIn, required DateTime? clockOut, required int? workedMin, required bool onBreak, required bool finished}) {
+    final Color c;
+    final IconData icon;
+    final String title, sub;
+    if (clockIn == null) {
+      c = const Color(0xFF7A869A);
+      icon = Icons.radio_button_unchecked_rounded;
+      title = 'Not clocked in yet';
+      sub = 'Select Time In and save your punch';
+    } else if (finished) {
+      c = const Color(0xFF2E9E5B);
+      icon = Icons.check_circle_rounded;
+      title = 'Day complete';
+      sub = '${hm12(clockIn)} → ${hm12(clockOut!)}  ·  ${fmtMinutes(workedMin ?? 0)} worked';
+    } else {
+      c = onBreak ? const Color(0xFFE09A1A) : const Color(0xFF2E9E5B);
+      icon = onBreak ? Icons.pause_circle_rounded : Icons.check_circle_rounded;
+      title = 'Clocked in at ${hm12(clockIn)}';
+      sub = '${fmtMinutes(workedMin ?? 0)} elapsed';
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(color: c.withValues(alpha: 0.10), border: Border.all(color: c.withValues(alpha: 0.30)), borderRadius: BorderRadius.circular(12)),
+      child: Row(children: [
+        Icon(icon, color: c, size: 22),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: TextStyle(color: c, fontWeight: FontWeight.w800, fontSize: 13.5)),
+            Text(sub, style: const TextStyle(fontSize: 12, color: Color(0xFF51597A))),
+          ]),
+        ),
+      ]),
     );
   }
 
@@ -378,34 +438,40 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
 
   Widget _tile(_Punch p, {required bool enabled, required bool selected, DateTime? time}) {
     final c = _tint[p]!;
+    final done = time != null;
     return Semantics(
       button: true,
       enabled: enabled,
       selected: selected,
-      label: _label[p],
+      label: '${_label[p]}${done ? ', recorded ${hm12(time)}' : ''}',
       child: GestureDetector(
         onTap: enabled ? () => setState(() => _selected = p) : null,
         child: Opacity(
-          opacity: enabled || time != null ? 1 : 0.45,
+          opacity: enabled || done ? 1 : 0.4,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
             padding: const EdgeInsets.symmetric(horizontal: 10),
             decoration: BoxDecoration(
-              color: selected ? brand.withValues(alpha: 0.10) : const Color(0xFFF4F5FA),
-              border: Border.all(color: selected ? brand.withValues(alpha: 0.5) : const Color(0xFFE3E7F2), width: selected ? 1.5 : 1),
-              borderRadius: BorderRadius.circular(16),
+              color: selected ? brand.withValues(alpha: 0.10) : (done ? c.withValues(alpha: 0.07) : const Color(0xFFF6F7FB)),
+              border: Border.all(color: selected ? brand : (done ? c.withValues(alpha: 0.35) : const Color(0xFFE3E7F2)), width: selected ? 1.6 : 1),
+              borderRadius: BorderRadius.circular(14),
             ),
             child: Row(children: [
-              Icon(selected ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded, size: 20, color: selected ? brand : Colors.black38),
-              const SizedBox(width: 6),
-              Icon(_icon[p], color: c, size: 20),
-              const SizedBox(width: 6),
+              Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(color: c.withValues(alpha: 0.14), shape: BoxShape.circle),
+                child: Icon(_icon[p], color: c, size: 17),
+              ),
+              const SizedBox(width: 8),
               Expanded(
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(_label[p]!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                  if (time != null) Text(hm12(time), style: TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w700, fontSize: 11, color: c)),
+                  Text(_label[p]!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                  Text(done ? hm12(time) : (enabled ? 'Tap to select' : '—'),
+                      maxLines: 1, style: TextStyle(fontSize: 11.5, fontWeight: done ? FontWeight.w700 : FontWeight.w400, color: done ? c : const Color(0xFF8A91AD))),
                 ]),
               ),
+              if (done) Icon(Icons.check_circle_rounded, size: 18, color: c) else if (selected) const Icon(Icons.radio_button_checked_rounded, size: 18, color: brand),
             ]),
           ),
         ),

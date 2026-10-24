@@ -77,7 +77,9 @@ void main() {
       await t.pump(const Duration(milliseconds: 300));
       await t.pump(const Duration(milliseconds: 300));
       expect(find.text('Punch Clock'), findsOneWidget);
-      expect(find.text('Save Punch'), findsOneWidget);
+      expect(find.text('Save Time Out'), findsOneWidget);
+      expect(find.text('Clocked in at 08:59 AM'), findsOneWidget);
+      expect(find.textContaining('Late arrival'), findsOneWidget);
       expect(t.takeException(), isNull);
       // History and early-leave tabs must open too.
       await t.tap(find.text('History'));

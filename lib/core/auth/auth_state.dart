@@ -3,7 +3,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../api/api_client.dart';
 
-const defaultBaseUrl = 'http://10.0.2.2:8000';
+const defaultBaseUrl = 'https://backend.nidustime.com';
 
 class Session {
   const Session({

@@ -9,6 +9,8 @@ import 'features/auth/login_screen.dart';
 import 'features/attendance/attendance_screen.dart';
 import 'features/attendance/visits_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
+import 'features/money/expense_claims_screen.dart';
+import 'features/money/payroll_screen.dart';
 import 'features/performance/best_employees_screen.dart';
 import 'features/requests/leave_screen.dart';
 import 'features/requests/overtime_screen.dart';
@@ -22,6 +24,8 @@ import 'features/time/time_wallet_screen.dart';
 final implemented = <String, Widget Function()>{
   '/': () => const DashboardScreen(),
   '/best-employees': () => const BestEmployeesScreen(),
+  '/expense-claims': () => const ExpenseClaimsScreen(),
+  '/payroll': () => const PayrollScreen(),
   '/attendance': () => const AttendanceScreen(),
   '/punch-request': () => const PunchRequestScreen(),
   '/leave-request': () => const LeaveScreen(),

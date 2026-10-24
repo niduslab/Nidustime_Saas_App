@@ -90,15 +90,16 @@ class StatusChip extends StatelessWidget {
 }
 
 class StatusFilter extends StatelessWidget {
-  const StatusFilter({super.key, required this.value, required this.onChanged});
+  const StatusFilter({super.key, required this.value, required this.onChanged, this.statuses = const ['pending', 'approved', 'rejected']});
   final String? value;
   final ValueChanged<String?> onChanged;
+  final List<String> statuses;
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       height: 44,
       child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16), children: [
-        for (final s in const [null, 'pending', 'approved', 'rejected'])
+        for (final s in [null, ...statuses])
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: ChoiceChip(label: Text(s ?? 'All'), selected: value == s, onSelected: (_) => onChanged(s)),
@@ -119,7 +120,15 @@ class RequestList extends ConsumerStatefulWidget {
     this.extraQuery,
     this.header,
     this.statusParam = 'status',
+    this.statuses = const ['pending', 'approved', 'rejected'],
+    this.statusValue = _same,
   });
+
+  /// Filter chip values, and how a chip maps to the query value (e.g. the
+  /// expense API wants capitalised statuses).
+  final List<String> statuses;
+  final String Function(String) statusValue;
+  static String _same(String s) => s;
   final String title;
   final String Function(int employeeId) path;
   final Widget Function(BuildContext, Map<String, dynamic> row, Future<void> Function() reload) itemBuilder;
@@ -175,7 +184,7 @@ class _RequestListState extends ConsumerState<RequestList> {
         'page': _page,
         'limit': 20,
         'per_page': 20,
-        if (_status != null) widget.statusParam: _status,
+        if (_status != null) widget.statusParam: widget.statusValue(_status!),
         ...?widget.extraQuery?.call(),
       });
       final p = parsePage(res);
@@ -204,7 +213,7 @@ class _RequestListState extends ConsumerState<RequestList> {
               label: const Text('New'),
             ),
       child: Column(children: [
-        StatusFilter(value: _status, onChanged: (s) {
+        StatusFilter(value: _status, statuses: widget.statuses, onChanged: (s) {
           _status = s;
           _reload();
         }),

@@ -36,7 +36,7 @@ class _AssignedTabState extends ConsumerState<_AssignedTab> {
   String _q = '';
 
   Future<Map<String, dynamic>> _load() async => asMap(unwrap(await ref.api.get('my/assets')));
-  void _reload() => setState(() => _future = _load());
+  void _reload() => setState(() { _future = _load(); });
 
   @override
   Widget build(BuildContext context) {
@@ -135,7 +135,7 @@ class _AssetDetailState extends ConsumerState<_AssetDetail> {
         appBar: AppBar(title: const Text('Asset')),
         body: AsyncBody<Map<String, dynamic>>(
           future: _future,
-          onRetry: () => setState(() => _future = _load()),
+          onRetry: () => setState(() { _future = _load(); }),
           builder: (context, a) {
             final asset = asMap(a['asset']);
             Widget row(String l, dynamic v) => asStr(v).isEmpty
@@ -176,7 +176,7 @@ class _AssetDetailState extends ConsumerState<_AssetDetail> {
                           setState(() => _busy = true);
                           try {
                             await ref.api.post('my/assets/${widget.id}/acknowledge');
-                            if (mounted) setState(() => _future = _load());
+                            if (mounted) setState(() { _future = _load(); });
                           } catch (e) {
                             if (context.mounted) toast(context, '$e', error: true);
                           } finally {
@@ -219,7 +219,7 @@ class _RequestsTabState extends ConsumerState<_RequestsTab> {
   late Future<List<Map<String, dynamic>>> _future = _load();
   Future<List<Map<String, dynamic>>> _load() async =>
       asList(asMap(unwrap(await ref.api.get('my/assets/requests')))['requests']).map(asMap).toList();
-  void _reload() => setState(() => _future = _load());
+  void _reload() => setState(() { _future = _load(); });
 
   Future<void> _new() async {
     List<Map<String, dynamic>> cats = [];

@@ -33,7 +33,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
     return _rows(await ref.api.get(path, query: {'per_page': 50}));
   }
 
-  void _reload() => setState(() => _future = _load());
+  void _reload() => setState(() { _future = _load(); });
 
   @override
   Widget build(BuildContext context) {
@@ -170,7 +170,7 @@ class _SimpleListState extends ConsumerState<_SimpleList> {
   @override
   Widget build(BuildContext context) => AsyncBody<List<Map<String, dynamic>>>(
         future: _future,
-        onRetry: () => setState(() => _future = _load()),
+        onRetry: () => setState(() { _future = _load(); }),
         isEmpty: (l) => l.isEmpty,
         builder: (c, rows) => ListView.builder(
           padding: const EdgeInsets.all(16),
@@ -194,7 +194,7 @@ class _ProjectTasksState extends ConsumerState<_ProjectTasks> {
   late Future<List<Map<String, dynamic>>> _future = _load();
   bool _board = false;
   Future<List<Map<String, dynamic>>> _load() async => _rows(await ref.api.get('tasks', query: {'project_id': widget.projectId, 'per_page': 100}));
-  void _reload() => setState(() => _future = _load());
+  void _reload() => setState(() { _future = _load(); });
 
   Future<void> _open(Map<String, dynamic> t) async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => _TaskDetail(task: t)));
@@ -294,7 +294,7 @@ class _TaskDetailState extends ConsumerState<_TaskDetail> {
     try {
       await ref.api.post('tasks/$_id/comments', body: {'content': t, 'comment': t});
       _comment.clear();
-      if (mounted) setState(() => _comments = _loadComments());
+      if (mounted) setState(() { _comments = _loadComments(); });
     } catch (e) {
       if (mounted) toast(context, '$e', error: true);
     } finally {

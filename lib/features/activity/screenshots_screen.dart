@@ -167,7 +167,7 @@ class _ThumbState extends State<_Thumb> {
             if (snap.hasError) {
               final staged = snap.error is ApiException && (snap.error as ApiException).statusCode == 409;
               return InkWell(
-                onTap: () => setState(() => _f = widget.load(asInt(widget.shot['id']))),
+                onTap: () => setState(() { _f = widget.load(asInt(widget.shot['id'])); }),
                 child: ColoredBox(color: Colors.black12, child: Center(child: Icon(staged ? Icons.hourglass_top_rounded : Icons.refresh_rounded))),
               );
             }

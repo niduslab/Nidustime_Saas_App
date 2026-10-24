@@ -50,7 +50,7 @@ class _MonitoringGateState extends ConsumerState<MonitoringGate> {
       title: widget.title,
       child: AsyncBody<bool>(
         future: _future,
-        onRetry: () => setState(() => _future = _load()),
+        onRetry: () => setState(() { _future = _load(); }),
         builder: (context, on) => on
             ? widget.builder(context)
             : const Center(child: Padding(padding: EdgeInsets.all(24), child: GlassCard(child: Text('Activity monitoring is turned off for your company.')))),
@@ -181,7 +181,7 @@ class _ActivityBodyState extends ConsumerState<_ActivityBody> {
     return {'summary': s, 'apps': a};
   }
 
-  void _reload() => setState(() => _future = _load());
+  void _reload() => setState(() { _future = _load(); });
 
   @override
   Widget build(BuildContext context) {

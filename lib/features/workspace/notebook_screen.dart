@@ -36,7 +36,7 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
     return rows;
   }
 
-  void _reload() => setState(() => _future = _load());
+  void _reload() => setState(() { _future = _load(); });
 
   Future<void> _edit([Map<String, dynamic>? note]) async {
     final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => _NoteEditor(note: note)));

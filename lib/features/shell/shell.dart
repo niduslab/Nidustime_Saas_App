@@ -39,12 +39,18 @@ class AppShell extends StatelessWidget {
                 child: Row(children: [
                   for (var i = 0; i < _tabs.length; i++)
                     Expanded(
-                      child: InkResponse(
-                        onTap: () => context.go(_tabs[i].path),
-                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          Icon(_tabs[i].icon, color: i == index ? brand : null),
-                          Text(_tabs[i].title, style: TextStyle(fontSize: 11, color: i == index ? brand : null, fontWeight: i == index ? FontWeight.w600 : null)),
-                        ]),
+                      child: Semantics(
+                        button: true,
+                        selected: i == index,
+                        label: _tabs[i].title,
+                        excludeSemantics: true,
+                        child: InkResponse(
+                          onTap: () => context.go(_tabs[i].path),
+                          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                            Icon(_tabs[i].icon, color: i == index ? brand : null),
+                            Text(_tabs[i].title, style: TextStyle(fontSize: 11, color: i == index ? brand : null, fontWeight: i == index ? FontWeight.w600 : null)),
+                          ]),
+                        ),
                       ),
                     ),
                 ]),

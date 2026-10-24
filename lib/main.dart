@@ -13,6 +13,9 @@ import 'features/assets/assets_screen.dart';
 import 'features/attendance/attendance_screen.dart';
 import 'features/attendance/visits_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
+import 'features/documents/document_requests_screen.dart';
+import 'features/documents/files_screen.dart';
+import 'features/documents/official_documents_screen.dart';
 import 'features/money/expense_claims_screen.dart';
 import 'features/money/payroll_screen.dart';
 import 'features/performance/best_employees_screen.dart';
@@ -35,6 +38,9 @@ final implemented = <String, Widget Function()>{
   '/best-employees': () => const BestEmployeesScreen(),
   '/expense-claims': () => const ExpenseClaimsScreen(),
   '/payroll': () => const PayrollScreen(),
+  '/files': () => const FilesScreen(),
+  '/official-documents': () => const OfficialDocumentsScreen(),
+  '/document-requests': () => const DocumentRequestsScreen(),
   '/notebook': () => const NotebookScreen(),
   '/calendar': () => const CalendarScreen(),
   '/meetings': () => const MeetingsScreen(),

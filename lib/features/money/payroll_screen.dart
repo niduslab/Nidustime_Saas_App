@@ -235,7 +235,7 @@ class _PayslipDetailState extends ConsumerState<_PayslipDetail> {
         appBar: AppBar(title: const Text('Payslip')),
         body: AsyncBody<Map<String, dynamic>>(
           future: _future,
-          onRetry: () => setState(() => _future = _load()),
+          onRetry: () => setState(() { _future = _load(); }),
           builder: (context, p) {
             final cycle = asMap(p['payrollCycle'] ?? p['payroll_cycle']);
             Widget row(String l, dynamic v, {bool bold = false}) => Padding(
@@ -299,7 +299,7 @@ class _SalaryTabState extends ConsumerState<_SalaryTab> {
   Widget build(BuildContext context) {
     return AsyncBody<Map<String, dynamic>>(
       future: _future,
-      onRetry: () => setState(() => _future = _load()),
+      onRetry: () => setState(() { _future = _load(); }),
       builder: (context, d) {
         final p = asMap(d['profile']);
         final cur = asStr(p['currency']);

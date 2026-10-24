@@ -84,6 +84,11 @@ class GlassBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
+    // The refraction shader is expensive and needs Impeller. Users who ask for
+    // reduced motion get the cheap blur surface instead (same layout).
+    if (MediaQuery.of(context).disableAnimations) {
+      return GlassCard(padding: EdgeInsets.zero, radius: radius, child: child);
+    }
     return LiquidGlass.withOwnLayer(
       settings: LiquidGlassSettings(
         thickness: 14,

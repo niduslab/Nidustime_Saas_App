@@ -275,7 +275,7 @@ class _ClaimDetailState extends ConsumerState<_ClaimDetail> {
                           onPressed: () async {
                             try {
                               await ref.api.delete('my/expense-claims/${c['id']}/attachments/${a['id']}');
-                              setState(() => _future = _load());
+                              setState(() { _future = _load(); });
                             } catch (e) {
                               if (context.mounted) toast(context, '$e', error: true);
                             }
@@ -304,7 +304,7 @@ class _ClaimDetailState extends ConsumerState<_ClaimDetail> {
                   if (context.mounted) toast(context, '$e', error: true);
                 }
               }
-              setState(() => _future = _load());
+              setState(() { _future = _load(); });
             },
           ),
       ]),

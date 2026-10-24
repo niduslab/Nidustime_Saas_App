@@ -25,7 +25,7 @@ class _MeetingsScreenState extends ConsumerState<MeetingsScreen> {
     return (d is Map ? asList(d['data']) : asList(d)).map(asMap).toList();
   }
 
-  void _reload() => setState(() => _future = _load());
+  void _reload() => setState(() { _future = _load(); });
 
   String _start(Map<String, dynamic> m) => asStr(m['start_time']).isNotEmpty ? asStr(m['start_time']) : '${asStr(m['date']).split('T').first} ${asStr(m['time'])}:00';
 

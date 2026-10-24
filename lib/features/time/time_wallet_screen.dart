@@ -22,7 +22,7 @@ class _TimeWalletScreenState extends ConsumerState<TimeWalletScreen> {
     return asList(asMap(unwrap(res))['wallets']).map(asMap).toList();
   }
 
-  void _reload() => setState(() => _future = _load());
+  void _reload() => setState(() { _future = _load(); });
 
   @override
   Widget build(BuildContext context) {

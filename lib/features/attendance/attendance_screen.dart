@@ -68,7 +68,7 @@ class _TodayTabState extends ConsumerState<_TodayTab> {
     return _Today(asMap(att['attendance']), brk, arr);
   }
 
-  void _reload() => setState(() => _future = _load());
+  void _reload() => setState(() { _future = _load(); });
 
   Future<void> _run(Future<void> Function() action, String done) async {
     if (_acting) return; // block duplicate taps
@@ -277,7 +277,7 @@ class _HistoryTabState extends ConsumerState<_HistoryTab> {
 
   void _go(int delta) {
     _month = DateTime(_month.year, _month.month + delta);
-    setState(() => _future = _load());
+    setState(() { _future = _load(); });
   }
 
   @override
@@ -292,7 +292,7 @@ class _HistoryTabState extends ConsumerState<_HistoryTab> {
       Expanded(
         child: AsyncBody<List<Map<String, dynamic>>>(
           future: _future,
-          onRetry: () => setState(() => _future = _load()),
+          onRetry: () => setState(() { _future = _load(); }),
           isEmpty: (l) => l.isEmpty,
           builder: (context, rows) => ListView.builder(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
@@ -337,7 +337,7 @@ class _EarlyLeaveTabState extends ConsumerState<_EarlyLeaveTab> {
     return (d is Map ? asList(d['data']) : asList(d)).map(asMap).toList();
   }
 
-  void _reload() => setState(() => _future = _load());
+  void _reload() => setState(() { _future = _load(); });
 
   @override
   Widget build(BuildContext context) {

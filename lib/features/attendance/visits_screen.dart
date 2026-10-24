@@ -41,7 +41,7 @@ class _VisitsScreenState extends ConsumerState<VisitsScreen> {
     return d;
   }
 
-  void _reload() => setState(() => _future = _load());
+  void _reload() => setState(() { _future = _load(); });
 
   @override
   void dispose() {

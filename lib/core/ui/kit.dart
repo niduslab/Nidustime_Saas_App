@@ -1,5 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:open_filex/open_filex.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../api/api_client.dart';
 import '../api/json.dart';
@@ -356,4 +360,20 @@ Future<bool> confirm(BuildContext context, String message, {String action = 'Con
     ),
   );
   return r ?? false;
+}
+
+/// Downloads an authenticated file to the OS temp dir and opens it with the
+/// system viewer. Never writes to shared storage or the gallery.
+Future<void> openRemoteFile(WidgetRef ref, BuildContext context, String path, String filename) async {
+  try {
+    final bytes = await ref.api.bytes(path);
+    final dir = await getTemporaryDirectory();
+    final safe = filename.replaceAll(RegExp(r'[^\w.\-]'), '_');
+    final file = File('${dir.path}/${safe.isEmpty ? 'file' : safe}');
+    await file.writeAsBytes(bytes);
+    final r = await OpenFilex.open(file.path);
+    if (r.type != ResultType.done && context.mounted) toast(context, r.message, error: true);
+  } catch (e) {
+    if (context.mounted) toast(context, '$e', error: true);
+  }
 }

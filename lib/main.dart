@@ -9,6 +9,7 @@ import 'features/auth/login_screen.dart';
 import 'features/activity/activity_screens.dart';
 import 'features/activity/meetings_summary_screen.dart';
 import 'features/activity/screenshots_screen.dart';
+import 'features/assets/assets_screen.dart';
 import 'features/attendance/attendance_screen.dart';
 import 'features/attendance/visits_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
@@ -21,6 +22,11 @@ import 'features/requests/punch_request_screen.dart';
 import 'features/requests/wfh_screen.dart';
 import 'features/shell/shell.dart';
 import 'features/time/holiday_screen.dart';
+import 'features/workspace/calendar_screen.dart';
+import 'features/workspace/meetings_screen.dart';
+import 'features/workspace/notebook_screen.dart';
+import 'features/workspace/notices_screen.dart';
+import 'features/workspace/projects_screen.dart';
 import 'features/time/time_wallet_screen.dart';
 
 /// Modules with a real screen. Anything absent falls back to [ModuleStub].
@@ -29,6 +35,12 @@ final implemented = <String, Widget Function()>{
   '/best-employees': () => const BestEmployeesScreen(),
   '/expense-claims': () => const ExpenseClaimsScreen(),
   '/payroll': () => const PayrollScreen(),
+  '/notebook': () => const NotebookScreen(),
+  '/calendar': () => const CalendarScreen(),
+  '/meetings': () => const MeetingsScreen(),
+  '/projects': () => const ProjectsScreen(),
+  '/notices': () => const NoticesScreen(),
+  '/assets': () => const AssetsScreen(),
   '/activity': () => const MyActivityScreen(),
   '/activity-report': () => const ActivityReportScreen(),
   '/screenshots': () => const ScreenshotsScreen(),

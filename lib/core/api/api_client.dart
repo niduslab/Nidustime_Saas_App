@@ -43,6 +43,8 @@ class ApiClient {
   Future<dynamic> post(String path, {Object? body}) => _send(() => dio.post(path, data: body));
   Future<dynamic> put(String path, {Object? body}) => _send(() => dio.put(path, data: body));
   Future<dynamic> delete(String path) => _send(() => dio.delete(path));
+  Future<dynamic> request(String method, String path, {Object? body}) =>
+      _send(() => dio.request(path, data: body, options: Options(method: method)));
 
   /// Authenticated binary fetch (screenshots, documents).
   Future<List<int>> bytes(String path) async {

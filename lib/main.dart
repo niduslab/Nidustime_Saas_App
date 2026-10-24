@@ -6,7 +6,15 @@ import 'core/auth/auth_state.dart';
 import 'core/nav/menu.dart';
 import 'core/theme/glass.dart';
 import 'features/auth/login_screen.dart';
+import 'features/dashboard/dashboard_screen.dart';
+import 'features/performance/best_employees_screen.dart';
 import 'features/shell/shell.dart';
+
+/// Modules with a real screen. Anything absent falls back to [ModuleStub].
+final implemented = <String, Widget Function()>{
+  '/': () => const DashboardScreen(),
+  '/best-employees': () => const BestEmployeesScreen(),
+};
 
 void main() => runApp(const ProviderScope(child: NidusApp()));
 
@@ -34,7 +42,7 @@ class _NidusAppState extends ConsumerState<NidusApp> {
         routes: [
           GoRoute(path: '/menu', builder: (_, _) => const MenuScreen()),
           for (final it in allMenuItems)
-            GoRoute(path: it.path, builder: (_, _) => ModuleStub(title: it.title)),
+            GoRoute(path: it.path, builder: (_, _) => implemented[it.path]?.call() ?? ModuleStub(title: it.title)),
         ],
       ),
     ],

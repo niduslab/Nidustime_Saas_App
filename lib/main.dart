@@ -1,0 +1,62 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import 'core/auth/auth_state.dart';
+import 'core/nav/menu.dart';
+import 'core/theme/glass.dart';
+import 'features/auth/login_screen.dart';
+import 'features/shell/shell.dart';
+
+void main() => runApp(const ProviderScope(child: NidusApp()));
+
+class NidusApp extends ConsumerStatefulWidget {
+  const NidusApp({super.key});
+  @override
+  ConsumerState<NidusApp> createState() => _NidusAppState();
+}
+
+class _NidusAppState extends ConsumerState<NidusApp> {
+  late final GoRouter _router = GoRouter(
+    refreshListenable: _AuthListenable(ref),
+    redirect: (context, state) {
+      final auth = ref.read(authProvider);
+      if (auth.loading) return null;
+      final signedIn = auth.session != null;
+      final atLogin = state.uri.path == '/login';
+      if (!signedIn) return atLogin ? null : '/login';
+      return atLogin ? '/' : null;
+    },
+    routes: [
+      GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
+      ShellRoute(
+        builder: (_, _, child) => AppShell(child: child),
+        routes: [
+          GoRoute(path: '/menu', builder: (_, _) => const MenuScreen()),
+          for (final it in allMenuItems)
+            GoRoute(path: it.path, builder: (_, _) => ModuleStub(title: it.title)),
+        ],
+      ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final loading = ref.watch(authProvider.select((a) => a.loading));
+    return MaterialApp.router(
+      title: 'NidusTime',
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
+      routerConfig: _router,
+      builder: (context, child) => loading
+          ? const GlassBackground(child: Center(child: CircularProgressIndicator()))
+          : child!,
+    );
+  }
+}
+
+class _AuthListenable extends ChangeNotifier {
+  _AuthListenable(WidgetRef ref) {
+    ref.listenManual(authProvider, (_, _) => notifyListeners());
+  }
+}

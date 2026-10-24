@@ -1,0 +1,139 @@
+import 'dart:ui';
+
+import 'package:flutter/material.dart';
+import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
+
+const brand = Color(0xFF5B6CFF);
+
+ThemeData buildTheme(Brightness b) {
+  final scheme = ColorScheme.fromSeed(seedColor: brand, brightness: b);
+  return ThemeData(
+    useMaterial3: true,
+    colorScheme: scheme,
+    scaffoldBackgroundColor: Colors.transparent,
+    appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, elevation: 0, scrolledUnderElevation: 0),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: scheme.onSurface.withValues(alpha: 0.06),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+    ),
+  );
+}
+
+/// Ambient gradient the glass surfaces refract. Without a colourful backdrop
+/// glass reads as flat, so every screen sits on this.
+class GlassBackground extends StatelessWidget {
+  const GlassBackground({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: dark
+              ? const [Color(0xFF0E1230), Color(0xFF1B1446), Color(0xFF0B2A3F)]
+              : const [Color(0xFFDDE4FF), Color(0xFFF1E4FF), Color(0xFFD9F1FF)],
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
+/// Low-power fallback: blur + translucent fill, no shader. Used for all list
+/// cards. The real refraction shader is reserved for floating chrome
+/// ([GlassBar]) because the package warns it is expensive.
+class GlassCard extends StatelessWidget {
+  const GlassCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.onTap, this.radius = 24});
+  final Widget child;
+  final EdgeInsets padding;
+  final VoidCallback? onTap;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final r = BorderRadius.circular(radius);
+    return ClipRRect(
+      borderRadius: r,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+        child: Material(
+          color: (dark ? Colors.white : Colors.white).withValues(alpha: dark ? 0.08 : 0.55),
+          shape: RoundedRectangleBorder(
+            borderRadius: r,
+            side: BorderSide(color: Colors.white.withValues(alpha: dark ? 0.16 : 0.7)),
+          ),
+          child: InkWell(onTap: onTap, borderRadius: r, child: Padding(padding: padding, child: child)),
+        ),
+      ),
+    );
+  }
+}
+
+/// Floating navigation chrome using the real liquid-glass shader.
+class GlassBar extends StatelessWidget {
+  const GlassBar({super.key, required this.child, this.radius = 32});
+  final Widget child;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return LiquidGlass.withOwnLayer(
+      settings: LiquidGlassSettings(
+        thickness: 14,
+        blur: 12,
+        glassColor: Colors.white.withValues(alpha: dark ? 0.06 : 0.22),
+      ),
+      shape: LiquidRoundedSuperellipse(borderRadius: radius),
+      child: child,
+    );
+  }
+}
+
+/// Standard async states for every data screen.
+class AsyncBody<T> extends StatelessWidget {
+  const AsyncBody({super.key, required this.future, required this.builder, required this.onRetry, this.isEmpty});
+  final Future<T> future;
+  final Widget Function(BuildContext, T) builder;
+  final VoidCallback onRetry;
+  final bool Function(T)? isEmpty;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<T>(
+      future: future,
+      builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snap.hasError) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: GlassCard(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.cloud_off_rounded, size: 40),
+                  const SizedBox(height: 8),
+                  Text('${snap.error}', textAlign: TextAlign.center),
+                  const SizedBox(height: 12),
+                  FilledButton(onPressed: onRetry, child: const Text('Retry')),
+                ]),
+              ),
+            ),
+          );
+        }
+        final data = snap.data as T;
+        if (isEmpty?.call(data) ?? false) {
+          return const Center(child: Text('Nothing here yet'));
+        }
+        return builder(context, data);
+      },
+    );
+  }
+}

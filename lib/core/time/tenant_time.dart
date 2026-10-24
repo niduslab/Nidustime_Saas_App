@@ -44,3 +44,9 @@ DateTime? displayWall(String? wall, Session s) {
 }
 
 String hm(DateTime? d) => d == null ? '--:--' : '${two(d.hour)}:${two(d.minute)}';
+
+/// 12-hour clock text, e.g. `03:16 PM` (or `03:16:35 PM` with seconds).
+String hm12(DateTime d, {bool seconds = false}) {
+  final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
+  return '${two(h)}:${two(d.minute)}${seconds ? ':${two(d.second)}' : ''} ${d.hour < 12 ? 'AM' : 'PM'}';
+}

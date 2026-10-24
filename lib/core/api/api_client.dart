@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 /// Thrown for any non-2xx or transport failure. [unauthenticated] means the
 /// session must end.
@@ -67,6 +68,10 @@ class ApiClient {
   ApiException _map(DioException e) {
     final code = e.response?.statusCode;
     final data = e.response?.data;
+    // Debug builds only; error bodies carry no tokens. Release builds stay silent.
+    if (kDebugMode) {
+      debugPrint('API ERROR ${e.requestOptions.method} ${e.requestOptions.uri} -> $code ${e.type.name}: ${data ?? e.message}');
+    }
     final msg = data is Map && data['message'] is String ? data['message'] as String : null;
     if (code == 401) {
       _onUnauthenticated?.call();

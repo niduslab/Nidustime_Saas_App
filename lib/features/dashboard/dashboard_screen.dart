@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/api/json.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/theme/glass.dart';
+import '../attendance/punch_card.dart';
 
 class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
@@ -38,6 +39,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           children: [
             Text('Hello, $name', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 16),
+            const PunchClockCard(),
+            const SizedBox(height: 12),
             _requests(context, asMap(d['request_summary'])),
             _weekly(context, asMap(d['work_hours_weekly'])),
             _leave(context, asMap(d['annual_leave_usage'])),

@@ -36,7 +36,7 @@ class GlassBackground extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: dark
               ? const [Color(0xFF0E1230), Color(0xFF1B1446), Color(0xFF0B2A3F)]
-              : const [Color(0xFFDDE4FF), Color(0xFFF1E4FF), Color(0xFFD9F1FF)],
+              : const [Color(0xFFFFFFFF), Color(0xFFF7F8FC), Color(0xFFFFFFFF)],
         ),
       ),
       child: child,
@@ -58,17 +58,25 @@ class GlassCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final r = BorderRadius.circular(radius);
-    return ClipRRect(
-      borderRadius: r,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: Material(
-          color: (dark ? Colors.white : Colors.white).withValues(alpha: dark ? 0.08 : 0.55),
-          shape: RoundedRectangleBorder(
-            borderRadius: r,
-            side: BorderSide(color: Colors.white.withValues(alpha: dark ? 0.16 : 0.7)),
+    // On a white page a white glass card disappears, so light mode gets a soft
+    // shadow and a faint grey edge instead of the translucent white edge.
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: r,
+        boxShadow: dark ? null : [BoxShadow(color: const Color(0xFF1B2559).withValues(alpha: 0.08), blurRadius: 20, offset: const Offset(0, 6))],
+      ),
+      child: ClipRRect(
+        borderRadius: r,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: Material(
+            color: Colors.white.withValues(alpha: dark ? 0.08 : 0.85),
+            shape: RoundedRectangleBorder(
+              borderRadius: r,
+              side: BorderSide(color: dark ? Colors.white.withValues(alpha: 0.16) : const Color(0xFFE3E7F2)),
+            ),
+            child: InkWell(onTap: onTap, borderRadius: r, child: Padding(padding: padding, child: child)),
           ),
-          child: InkWell(onTap: onTap, borderRadius: r, child: Padding(padding: padding, child: child)),
         ),
       ),
     );

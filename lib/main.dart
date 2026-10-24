@@ -100,6 +100,7 @@ class _NidusAppState extends ConsumerState<NidusApp> {
       title: 'NidusTime',
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
+      themeMode: ThemeMode.light, // always light until a theme switch is added
       routerConfig: _router,
       builder: (context, child) => loading
           ? const GlassBackground(child: Center(child: CircularProgressIndicator()))

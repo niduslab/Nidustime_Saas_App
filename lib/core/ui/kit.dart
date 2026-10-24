@@ -37,7 +37,9 @@ class ScreenFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     return Stack(children: [
       Column(children: [
-        AppBar(title: Text(title), bottom: bottom),
+        // Outside a Scaffold the AppBar gets unbounded height; with a TabBar
+        // that crashes layout, so give it its exact preferred height.
+        SizedBox(height: kToolbarHeight + (bottom?.preferredSize.height ?? 0), child: AppBar(title: Text(title), bottom: bottom)),
         Expanded(child: child),
       ]),
       if (action != null) Positioned(right: 20, bottom: 100, child: action!),

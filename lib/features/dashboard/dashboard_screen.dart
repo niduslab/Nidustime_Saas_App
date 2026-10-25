@@ -182,46 +182,77 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [header, const SizedBox(height: 14), body]),
       );
 
+  /// The backend sends LAST week (Mon-Sun, tenant timezone), split into regular
+  /// (scheduled time covered) and extra (beyond schedule) minutes; the web
+  /// dashboard labels it "Last week" and so does this card.
   Widget _weekly(BuildContext context, Map<String, dynamic> w) {
     final days = asList(w['days']).map(asMap).toList();
     if (days.isEmpty) return const SizedBox.shrink();
-    int mins(Map<String, dynamic> d) => asInt(d['regular_minutes']) + asInt(d['extra_minutes']);
-    final maxM = days.map(mins).fold<int>(1, (a, b) => b > a ? b : a);
-    final total = days.fold<int>(0, (a, d) => a + mins(d));
-    final today = tenantToday(ref.read(authProvider).session!);
+    int reg(Map<String, dynamic> d) => asInt(d['regular_minutes']);
+    int extra(Map<String, dynamic> d) => asInt(d['extra_minutes']);
+    int tot(Map<String, dynamic> d) => reg(d) + extra(d);
+    final maxM = days.map(tot).fold<int>(1, (a, b) => b > a ? b : a);
+    final totalReg = days.fold<int>(0, (a, d) => a + reg(d));
+    final totalExtra = days.fold<int>(0, (a, d) => a + extra(d));
+    String day(String raw) {
+      final d = DateTime.tryParse(raw);
+      return d == null ? '' : '${d.day} ${_months[d.month - 1]}';
+    }
+
+    final range = asStr(w['week_start']).isEmpty ? 'Last week' : 'Last week · ${day(asStr(w['week_start']))} – ${day(asStr(w['week_end']))}';
+    const regularColor = Color(0xFF6D5DF6);
+    const extraColor = Color(0xFFF08A24);
+    Widget legend(Color c, String t) => Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 10, height: 10, decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(3))),
+          const SizedBox(width: 5),
+          Text(t, style: const TextStyle(fontSize: 11.5, color: kMuted, fontWeight: FontWeight.w600)),
+        ]);
     return _card(
-      SectionHeader('This Week', subtitle: '${fmtMinutes(total)} worked'),
-      SizedBox(
-        height: 136,
-        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-          for (final d in days)
-            Expanded(
-              child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
-                Text(mins(d) == 0 ? '' : fmtMinutes(mins(d)), style: const TextStyle(fontSize: 9.5, color: kMuted, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 3),
-                TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0, end: mins(d) / maxM),
-                  duration: const Duration(milliseconds: 800),
-                  curve: Curves.easeOutCubic,
-                  builder: (_, v, _) => Container(
-                    height: 6 + 66 * v,
-                    margin: const EdgeInsets.symmetric(horizontal: 6),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(8),
-                      gradient: LinearGradient(
-                        begin: Alignment.bottomCenter,
-                        end: Alignment.topCenter,
-                        colors: asStr(d['date']) == today ? const [Color(0xFF6D5DF6), Color(0xFF9A8BFF)] : const [Color(0xFFBFC6F5), Color(0xFFDDE0FA)],
-                      ),
-                    ),
+      SectionHeader('Work Hours', subtitle: '$range · ${fmtMinutes(totalReg + totalExtra)} worked'),
+      Column(children: [
+        SizedBox(
+          height: 150,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            for (final d in days)
+              Expanded(
+                child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  Text(tot(d) == 0 ? '' : fmtMinutes(tot(d)), style: const TextStyle(fontSize: 9.5, color: kMuted, fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 3),
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: tot(d) / maxM),
+                    duration: const Duration(milliseconds: 800),
+                    curve: Curves.easeOutCubic,
+                    builder: (_, v, _) {
+                      final h = 84 * v; // full height of the tallest day
+                      final share = tot(d) == 0 ? 0.0 : reg(d) / tot(d);
+                      return Container(
+                        width: double.infinity,
+                        height: tot(d) == 0 ? 3 : h.clamp(6, 84),
+                        margin: const EdgeInsets.symmetric(horizontal: 5),
+                        decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), color: tot(d) == 0 ? const Color(0xFFE3E5F2) : null),
+                        clipBehavior: Clip.antiAlias,
+                        child: tot(d) == 0
+                            ? null
+                            : Column(children: [
+                                if (extra(d) > 0) Expanded(flex: ((1 - share) * 1000).round().clamp(1, 1000), child: const ColoredBox(color: extraColor, child: SizedBox.expand())),
+                                if (reg(d) > 0) Expanded(flex: (share * 1000).round().clamp(1, 1000), child: const ColoredBox(color: regularColor, child: SizedBox.expand())),
+                              ]),
+                      );
+                    },
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(asStr(d['label']), style: TextStyle(fontSize: 11.5, fontWeight: asStr(d['date']) == today ? FontWeight.w800 : FontWeight.w500, color: kInk)),
-              ]),
-            ),
+                  const SizedBox(height: 6),
+                  Text(asStr(d['label']), style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: kInk)),
+                ]),
+              ),
+          ]),
+        ),
+        const SizedBox(height: 10),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          legend(regularColor, 'Regular ${fmtMinutes(totalReg)}'),
+          const SizedBox(width: 16),
+          legend(extraColor, 'Extra ${fmtMinutes(totalExtra)}'),
         ]),
-      ),
+      ]),
     );
   }
 

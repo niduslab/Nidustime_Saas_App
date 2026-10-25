@@ -1,14 +1,11 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:open_filex/open_filex.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../api/api_client.dart';
 import '../api/json.dart';
 import '../auth/auth_state.dart';
 import '../theme/glass.dart';
+import 'save_file.dart';
 import '../time/tenant_time.dart';
 import '../../features/notifications/notifications.dart';
 
@@ -403,12 +400,8 @@ Future<bool> confirm(BuildContext context, String message, {String action = 'Con
 Future<void> openRemoteFile(WidgetRef ref, BuildContext context, String path, String filename) async {
   try {
     final bytes = await ref.api.bytes(path);
-    final dir = await getTemporaryDirectory();
-    final safe = filename.replaceAll(RegExp(r'[^\w.\-]'), '_');
-    final file = File('${dir.path}/${safe.isEmpty ? 'file' : safe}');
-    await file.writeAsBytes(bytes);
-    final r = await OpenFilex.open(file.path);
-    if (r.type != ResultType.done && context.mounted) toast(context, r.message, error: true);
+    final err = await saveAndOpenBytes(bytes, filename);
+    if (err != null && context.mounted) toast(context, err, error: true);
   } catch (e) {
     if (context.mounted) toast(context, '$e', error: true);
   }

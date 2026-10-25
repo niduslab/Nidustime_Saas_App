@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nidustime_saas_app/features/notifications/notifications.dart';
 import 'package:nidustime_saas_app/core/api/api_client.dart';
 import 'package:nidustime_saas_app/core/auth/auth_state.dart';
 import 'package:nidustime_saas_app/core/theme/glass.dart';
@@ -65,7 +66,10 @@ void main() {
       t.view.physicalSize = size;
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
-      final container = ProviderContainer(overrides: [authProvider.overrideWith((ref) => _FakeAuth())]);
+      final container = ProviderContainer(overrides: [
+      authProvider.overrideWith((ref) => _FakeAuth()),
+      notificationsProvider.overrideWith((ref) => NotificationsController(null, null)),
+    ]);
       addTearDown(container.dispose);
       container.read(authProvider); // start restoring the stored session
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
@@ -76,10 +80,10 @@ void main() {
       ));
       await t.pump(const Duration(milliseconds: 300));
       await t.pump(const Duration(milliseconds: 300));
-      expect(find.text('Punch Clock'), findsOneWidget);
-      expect(find.text('Save Time Out'), findsOneWidget);
-      expect(find.text('Clocked in at 08:59 AM'), findsOneWidget);
-      expect(find.textContaining('Late arrival'), findsOneWidget);
+      expect(find.text('Time In'), findsOneWidget);
+      expect(find.text('Meal Start'), findsOneWidget);
+      expect(find.text('Tap to clock out'), findsOneWidget);
+      expect(find.textContaining('Late'), findsWidgets);
       expect(t.takeException(), isNull);
       // History and early-leave tabs must open too.
       await t.tap(find.text('History'));

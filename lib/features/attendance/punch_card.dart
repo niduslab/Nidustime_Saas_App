@@ -7,8 +7,8 @@ import 'package:geolocator/geolocator.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/api/json.dart';
-import '../../core/theme/glass.dart';
 import '../../core/time/tenant_time.dart';
+import '../../core/ui/fx.dart';
 import '../../core/ui/kit.dart';
 
 enum _Punch { timeIn, timeOut, mealStart, mealEnd }
@@ -86,7 +86,6 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
   late Future<_Today> _future = _load();
   Timer? _tick;
   DateTime _now = DateTime.now();
-  _Punch? _selected;
   bool _acting = false;
 
   @override
@@ -117,7 +116,6 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
 
   void _reload() {
     setState(() {
-      _selected = null;
       _future = _load();
     });
     widget.onChanged?.call();
@@ -137,13 +135,6 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
     };
   }
 
-  _Punch? _default(Map<String, dynamic> a) {
-    final av = _available(a);
-    if (av.contains(_Punch.mealEnd)) return _Punch.mealEnd;
-    if (av.contains(_Punch.timeIn)) return _Punch.timeIn;
-    if (av.contains(_Punch.timeOut)) return _Punch.timeOut;
-    return null;
-  }
 
   Future<void> _run(Future<void> Function() action, String done) async {
     if (_acting) return; // block duplicate taps
@@ -235,16 +226,39 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
     return s.length < 19 ? null : DateTime.tryParse(s.substring(0, 19).replaceFirst(' ', 'T'));
   }
 
+  /// Confirm first so a stray tap can never record a punch.
+  Future<void> _confirm(_Punch p) async {
+    if (_acting) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        backgroundColor: Colors.white,
+        title: Text(_label[p]!, style: const TextStyle(fontWeight: FontWeight.w700)),
+        content: Text('Record ${_label[p]!.toLowerCase()} at ${hm12(_shown)}?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: FilledButton.styleFrom(backgroundColor: _tint[p], shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) await _save(p);
+  }
+
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<_Today>(
       future: _future,
       builder: (context, snap) {
         if (snap.connectionState != ConnectionState.done) {
-          return const GlassCard(child: SizedBox(height: 120, child: Center(child: CircularProgressIndicator())));
+          return const GlassPanel(child: SizedBox(height: 120, child: Center(child: CircularProgressIndicator())));
         }
         if (snap.hasError) {
-          return GlassCard(
+          return GlassPanel(
             child: Column(children: [
               const Icon(Icons.cloud_off_rounded),
               const SizedBox(height: 6),
@@ -257,7 +271,6 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
         final t = snap.data!;
         final a = t.attendance;
         final s = ref.session;
-        final theme = Theme.of(context);
         final shift = asMap(a['shift']);
         final clockIn = displayWall(asStr(a['clock_in']), s);
         final clockOut = displayWall(asStr(a['clock_out']), s);
@@ -266,11 +279,17 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
         final sched = displayWall(asStr(a['scheduled_clock_in']), s);
         final lateMin = (asStr(a['status']) == 'late' && clockIn != null && sched != null) ? clockIn.difference(sched).inMinutes : 0;
         final available = _available(a);
-        final selected = _selected ?? _default(a);
         final inNow = clockIn != null && clockOut == null;
         final finished = clockIn != null && clockOut != null;
         final onBreak = t.brk['on_break'] == true;
         final recorded = {_Punch.timeIn: clockIn, _Punch.timeOut: clockOut, _Punch.mealStart: mealStart, _Punch.mealEnd: mealEnd};
+        final early = asInt(a['early_leave_minutes']);
+        final sub = {
+          _Punch.timeIn: clockIn == null ? 'Tap to clock in' : (lateMin > 0 ? 'Late · $lateMin min' : 'On Time'),
+          _Punch.timeOut: clockOut == null ? (inNow ? 'Tap to clock out' : 'Not yet') : (early > 0 ? 'Left $early min early' : 'On Time'),
+          _Punch.mealStart: mealStart == null ? (available.contains(_Punch.mealStart) ? 'Tap to start' : 'Not yet') : 'Started',
+          _Punch.mealEnd: mealEnd == null ? (available.contains(_Punch.mealEnd) ? 'Tap to end' : 'Not yet') : 'Ended',
+        };
 
         // Elapsed (live while in) or total worked (once out), from the raw wall clock.
         final rawIn = _wall(a['clock_in']);
@@ -279,154 +298,75 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
         if (rawIn != null) workedMin = (rawOut ?? _now).difference(rawIn).inMinutes;
         if (finished && a['total_worked_minutes'] != null) workedMin = asInt(a['total_worked_minutes']);
 
-        return GlassCard(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            // Header
-            Row(children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(color: brand.withValues(alpha: 0.12), shape: BoxShape.circle),
-                child: const Icon(Icons.access_time_filled_rounded, color: brand, size: 20),
+        Widget tile(_Punch p, int i) => Expanded(
+              child: FadeSlideIn(
+                index: i,
+                child: _tile(p, enabled: available.contains(p), time: recorded[p], status: sub[p]!, late: p == _Punch.timeIn && lateMin > 0),
               ),
-              const SizedBox(width: 10),
-              Expanded(child: Text('Punch Clock', style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800))),
-              if (shift.isNotEmpty)
-                Flexible(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(color: const Color(0xFFF1F3F9), borderRadius: BorderRadius.circular(20)),
-                    child: Text('${_shiftTime(shift['start_time'])} – ${_shiftTime(shift['end_time'])}',
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Color(0xFF51597A))),
-                  ),
-                ),
-            ]),
-            const SizedBox(height: 12),
-            // Live clock
-            Center(
-              child: Column(children: [
-                Text(hm12(_shown, seconds: true),
-                    style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: 0.5, fontFeatures: [FontFeature.tabularFigures()])),
-                const SizedBox(height: 2),
-                Text('${_days[_shown.weekday - 1]}, ${_months[_shown.month - 1]} ${_shown.day}, ${_shown.year}'
-                    '${shift.isNotEmpty ? '  ·  ${asStr(shift['name'])}' : ''}',
-                    style: theme.textTheme.bodySmall?.copyWith(color: const Color(0xFF6B7391))),
-              ]),
-            ),
-            const SizedBox(height: 12),
-            // Status of the day
-            _statusStrip(clockIn: clockIn, clockOut: clockOut, workedMin: workedMin, onBreak: onBreak, finished: finished),
-            if (lateMin > 0) ...[
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(color: const Color(0xFFFFF1F1), border: Border.all(color: const Color(0xFFF7C9C9)), borderRadius: BorderRadius.circular(12)),
-                child: Row(children: [
-                  const Icon(Icons.error_outline_rounded, color: Color(0xFFD64545), size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text('Late arrival · clocked in $lateMin min after shift start', style: const TextStyle(color: Color(0xFFB42318), fontSize: 12.5, fontWeight: FontWeight.w600))),
-                ]),
-              ),
-            ],
-            if (inNow) ...[
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
-                decoration: BoxDecoration(color: Colors.white, border: Border.all(color: const Color(0xFFE3E7F2)), borderRadius: BorderRadius.circular(12)),
-                child: Row(children: [
-                  Icon(onBreak ? Icons.pause_circle_rounded : Icons.work_outline_rounded, size: 20, color: onBreak ? const Color(0xFFE09A1A) : const Color(0xFF51597A)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      onBreak
-                          ? 'On break'
-                          : (asInt(t.brk['break_minutes_today']) > 0 ? 'Working · breaks ${fmtMinutes(asInt(t.brk['break_minutes_today']))}' : 'Working · no breaks yet'),
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: _acting ? null : () => _break(onBreak ? 'break-resume' : 'break-start'),
-                    icon: Icon(onBreak ? Icons.play_arrow_rounded : Icons.pause_rounded, size: 18),
-                    label: Text(onBreak ? 'Resume' : 'Break'),
-                  ),
-                ]),
-              ),
-            ],
-            const SizedBox(height: 14),
-            Text('Punch type', style: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w700, color: const Color(0xFF39406A))),
-            const SizedBox(height: 8),
-            GridView(
-              shrinkWrap: true,
-              padding: EdgeInsets.zero, // else GridView adds the shell bottom-bar inset as a gap
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: 54),
-              children: [
-                for (final p in _Punch.values) _tile(p, enabled: available.contains(p), selected: selected == p && available.contains(p), time: recorded[p]),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(children: [
-              Expanded(
-                flex: 3,
-                child: FilledButton.icon(
-                  onPressed: _acting || selected == null || !available.contains(selected) ? null : () => _save(selected),
-                  icon: _acting
-                      ? const SizedBox(height: 16, width: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                      : const Icon(Icons.fingerprint_rounded, size: 20),
-                  label: Text(selected != null && available.contains(selected) ? 'Save ${_label[selected]}' : (finished ? 'Done for today' : 'Save Punch'),
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
-                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                flex: 1,
-                child: OutlinedButton(
-                  onPressed: _acting || _selected == null ? null : () => setState(() => _selected = null),
-                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46), padding: EdgeInsets.zero, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-                  child: const Text('Reset'),
-                ),
-              ),
-            ]),
-          ]),
-        );
+            );
+
+        return Column(children: [
+          Row(children: [tile(_Punch.timeIn, 0), const SizedBox(width: 12), tile(_Punch.timeOut, 1)]),
+          const SizedBox(height: 12),
+          Row(children: [tile(_Punch.mealStart, 2), const SizedBox(width: 12), tile(_Punch.mealEnd, 3)]),
+          const SizedBox(height: 12),
+          _infoBar(shift: shift, inNow: inNow, finished: finished, onBreak: onBreak, workedMin: workedMin, brk: t.brk, clockIn: clockIn),
+        ]);
       },
     );
   }
 
-  Widget _statusStrip({required DateTime? clockIn, required DateTime? clockOut, required int? workedMin, required bool onBreak, required bool finished}) {
+  Widget _infoBar({
+    required Map<String, dynamic> shift,
+    required bool inNow,
+    required bool finished,
+    required bool onBreak,
+    required int? workedMin,
+    required Map<String, dynamic> brk,
+    required DateTime? clockIn,
+  }) {
+    final String status;
     final Color c;
-    final IconData icon;
-    final String title, sub;
     if (clockIn == null) {
+      status = 'Not clocked in yet';
       c = const Color(0xFF7A869A);
-      icon = Icons.radio_button_unchecked_rounded;
-      title = 'Not clocked in yet';
-      sub = 'Select Time In and save your punch';
     } else if (finished) {
-      c = const Color(0xFF2E9E5B);
-      icon = Icons.check_circle_rounded;
-      title = 'Day complete';
-      sub = '${hm12(clockIn)} → ${hm12(clockOut!)}  ·  ${fmtMinutes(workedMin ?? 0)} worked';
+      status = 'Day complete · ${fmtMinutes(workedMin ?? 0)} worked';
+      c = kGreen;
+    } else if (onBreak) {
+      status = 'On break';
+      c = const Color(0xFFE09A1A);
     } else {
-      c = onBreak ? const Color(0xFFE09A1A) : const Color(0xFF2E9E5B);
-      icon = onBreak ? Icons.pause_circle_rounded : Icons.check_circle_rounded;
-      title = 'Clocked in at ${hm12(clockIn)}';
-      sub = '${fmtMinutes(workedMin ?? 0)} elapsed';
+      status = 'Working · ${fmtMinutes(workedMin ?? 0)}';
+      c = kGreen;
     }
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(color: c.withValues(alpha: 0.10), border: Border.all(color: c.withValues(alpha: 0.30)), borderRadius: BorderRadius.circular(12)),
+    return GlassPanel(
+      radius: 16,
+      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
       child: Row(children: [
-        Icon(icon, color: c, size: 22),
+        _PulseDot(color: c, live: inNow && !onBreak),
         const SizedBox(width: 10),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(title, style: TextStyle(color: c, fontWeight: FontWeight.w800, fontSize: 13.5)),
-            Text(sub, style: const TextStyle(fontSize: 12, color: Color(0xFF51597A))),
+            Text(hm12(_shown, seconds: true),
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: kInk, fontFeatures: [FontFeature.tabularFigures()])),
+            Text(
+              '${_days[_shown.weekday - 1]}, ${_months[_shown.month - 1]} ${_shown.day}'
+              '${shift.isNotEmpty ? ' · ${_shiftTime(shift['start_time'])} – ${_shiftTime(shift['end_time'])}' : ''}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11.5, color: kMuted, fontWeight: FontWeight.w500),
+            ),
+            const SizedBox(height: 2),
+            Text(status, style: TextStyle(fontSize: 12, color: c, fontWeight: FontWeight.w700)),
           ]),
         ),
+        if (inNow)
+          TextButton.icon(
+            onPressed: _acting ? null : () => _break(onBreak ? 'break-resume' : 'break-start'),
+            icon: Icon(onBreak ? Icons.play_arrow_rounded : Icons.pause_rounded, size: 18),
+            label: Text(onBreak ? 'Resume' : 'Break'),
+          ),
       ]),
     );
   }
@@ -437,44 +377,99 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
     return hm12(DateTime(2000, 1, 1, int.parse(m[1]!), int.parse(m[2]!)));
   }
 
-  Widget _tile(_Punch p, {required bool enabled, required bool selected, DateTime? time}) {
+  /// Image-style punch card: icon + label, ring/check top-right, bold time, status.
+  Widget _tile(_Punch p, {required bool enabled, required String status, DateTime? time, bool late = false}) {
     final c = _tint[p]!;
     final done = time != null;
+    final statusColor = late ? kAmber : (done ? kInk.withValues(alpha: 0.7) : kMuted);
     return Semantics(
       button: true,
       enabled: enabled,
-      selected: selected,
       label: '${_label[p]}${done ? ', recorded ${hm12(time)}' : ''}',
-      child: GestureDetector(
-        onTap: enabled ? () => setState(() => _selected = p) : null,
+      child: Pressable(
+        onTap: enabled && !_acting ? () => _confirm(p) : null,
         child: Opacity(
-          opacity: enabled || done ? 1 : 0.4,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              color: selected ? brand.withValues(alpha: 0.10) : (done ? c.withValues(alpha: 0.07) : const Color(0xFFF6F7FB)),
-              border: Border.all(color: selected ? brand : (done ? c.withValues(alpha: 0.35) : const Color(0xFFE3E7F2)), width: selected ? 1.6 : 1),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Row(children: [
-              Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(color: c.withValues(alpha: 0.14), shape: BoxShape.circle),
-                child: Icon(_icon[p], color: c, size: 17),
+          opacity: enabled || done ? 1 : 0.55,
+          child: GlassPanel(
+            radius: 16,
+            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Icon(_icon[p], color: c, size: 20),
+                const SizedBox(width: 8),
+                Expanded(child: Text(_label[p]!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: kMuted))),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 280),
+                  transitionBuilder: (w, a) => ScaleTransition(scale: a, child: w),
+                  child: _acting && enabled
+                      ? SizedBox(key: const ValueKey('busy'), width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: c))
+                      : done
+                          ? Icon(Icons.check_circle_rounded, key: const ValueKey('done'), size: 20, color: kGreen)
+                          : Icon(Icons.circle_outlined, key: const ValueKey('idle'), size: 20, color: enabled ? c : const Color(0xFFB8BDD0)),
+                ),
+              ]),
+              const SizedBox(height: 10),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 280),
+                child: Text(
+                  done ? hm12(time, seconds: true) : '--:--',
+                  key: ValueKey(done ? time.toIso8601String() : 'none'),
+                  maxLines: 1,
+                  style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: done ? kInk : const Color(0xFFB8BDD0), fontFeatures: const [FontFeature.tabularFigures()]),
+                ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(_label[p]!, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                  Text(done ? hm12(time) : (enabled ? 'Tap to select' : '—'),
-                      maxLines: 1, style: TextStyle(fontSize: 11.5, fontWeight: done ? FontWeight.w700 : FontWeight.w400, color: done ? c : const Color(0xFF8A91AD))),
-                ]),
-              ),
-              if (done) Icon(Icons.check_circle_rounded, size: 18, color: c) else if (selected) const Icon(Icons.radio_button_checked_rounded, size: 18, color: brand),
+              const SizedBox(height: 4),
+              Text(status, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: statusColor)),
             ]),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Small status dot that breathes while the employee is actively working.
+class _PulseDot extends StatefulWidget {
+  const _PulseDot({required this.color, required this.live});
+  final Color color;
+  final bool live;
+  @override
+  State<_PulseDot> createState() => _PulseDotState();
+}
+
+class _PulseDotState extends State<_PulseDot> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.live) _c.repeat(reverse: true);
+  }
+
+  @override
+  void didUpdateWidget(_PulseDot old) {
+    super.didUpdateWidget(old);
+    if (widget.live && !_c.isAnimating) _c.repeat(reverse: true);
+    if (!widget.live) _c.stop();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (_, _) => Container(
+        width: 12,
+        height: 12,
+        decoration: BoxDecoration(
+          color: widget.color,
+          shape: BoxShape.circle,
+          boxShadow: [BoxShadow(color: widget.color.withValues(alpha: 0.5 * _c.value), blurRadius: 10 * _c.value, spreadRadius: 3 * _c.value)],
         ),
       ),
     );

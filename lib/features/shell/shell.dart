@@ -30,7 +30,7 @@ class AppShell extends StatelessWidget {
       child: Scaffold(
         extendBody: true,
         drawer: _MenuDrawer(currentPath: loc),
-        body: SafeArea(bottom: false, child: child),
+        body: SafeArea(top: loc != '/', bottom: false, child: child), // dashboard paints under the status bar
         bottomNavigationBar: SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),

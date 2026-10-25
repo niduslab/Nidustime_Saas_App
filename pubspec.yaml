@@ -48,6 +48,7 @@ dependencies:
   local_auth: ^3.0.2
   screen_protector: ^1.5.3
   url_launcher: ^6.3.3
+  web_socket_channel: ^3.0.3
 
 dev_dependencies:
   flutter_test:
@@ -101,3 +102,15 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+  fonts:
+    - family: Outfit
+      fonts:
+        - asset: assets/fonts/Outfit.ttf
+        - asset: assets/fonts/Outfit.ttf
+          weight: 500
+        - asset: assets/fonts/Outfit.ttf
+          weight: 600
+        - asset: assets/fonts/Outfit.ttf
+          weight: 700
+        - asset: assets/fonts/Outfit.ttf
+          weight: 800

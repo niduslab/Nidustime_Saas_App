@@ -5,6 +5,7 @@ import '../../core/api/json.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/theme/glass.dart';
 import '../../core/ui/kit.dart';
+import '../notifications/notifications.dart';
 
 class BestEmployeesScreen extends ConsumerStatefulWidget {
   const BestEmployeesScreen({super.key});
@@ -27,7 +28,7 @@ class _BestEmployeesScreenState extends ConsumerState<BestEmployeesScreen> {
   Widget build(BuildContext context) {
     final myId = ref.watch(authProvider).session?.employeeId;
     return Column(children: [
-      AppBar(leading: const MenuButton(), title: const Text('Best Employees')),
+      AppBar(leading: const MenuButton(), title: const Text('Best Employees'), actions: const [NotificationBell()]),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: SegmentedButton<String>(

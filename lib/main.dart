@@ -18,6 +18,7 @@ import 'features/documents/files_screen.dart';
 import 'features/documents/official_documents_screen.dart';
 import 'features/money/expense_claims_screen.dart';
 import 'features/money/payroll_screen.dart';
+import 'features/notifications/notifications.dart';
 import 'features/performance/best_employees_screen.dart';
 import 'features/requests/leave_screen.dart';
 import 'features/requests/overtime_screen.dart';
@@ -83,9 +84,10 @@ class _NidusAppState extends ConsumerState<NidusApp> {
     routes: [
       GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
       ShellRoute(
-        builder: (_, _, child) => AppShell(child: child),
+        builder: (_, _, child) => LiveNotificationHost(child: AppShell(child: child)),
         routes: [
           GoRoute(path: '/menu', builder: (_, _) => const MenuScreen()),
+          GoRoute(path: '/notifications', builder: (_, _) => const NotificationsScreen()),
           for (final it in allMenuItems)
             GoRoute(path: it.path, builder: (_, _) => implemented[it.path]?.call() ?? ModuleStub(title: it.title)),
         ],

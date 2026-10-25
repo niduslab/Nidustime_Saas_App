@@ -9,6 +9,7 @@ ThemeData buildTheme(Brightness b) {
   final scheme = ColorScheme.fromSeed(seedColor: brand, brightness: b);
   return ThemeData(
     useMaterial3: true,
+    fontFamily: 'Outfit',
     colorScheme: scheme,
     scaffoldBackgroundColor: Colors.transparent,
     appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, elevation: 0, scrolledUnderElevation: 0),

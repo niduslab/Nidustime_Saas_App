@@ -10,6 +10,7 @@ import '../api/json.dart';
 import '../auth/auth_state.dart';
 import '../theme/glass.dart';
 import '../time/tenant_time.dart';
+import '../../features/notifications/notifications.dart';
 
 extension RefApi on WidgetRef {
   ApiClient get api => read(authProvider.notifier).client;
@@ -39,7 +40,7 @@ class ScreenFrame extends StatelessWidget {
       Column(children: [
         // Outside a Scaffold the AppBar gets unbounded height; with a TabBar
         // that crashes layout, so give it its exact preferred height.
-        SizedBox(height: kToolbarHeight + (bottom?.preferredSize.height ?? 0), child: AppBar(leading: const MenuButton(), title: Text(title), bottom: bottom)),
+        SizedBox(height: kToolbarHeight + (bottom?.preferredSize.height ?? 0), child: AppBar(leading: const MenuButton(), title: Text(title), actions: const [NotificationBell()], bottom: bottom)),
         Expanded(child: child),
       ]),
       if (action != null) Positioned(right: 20, bottom: 100, child: action!),

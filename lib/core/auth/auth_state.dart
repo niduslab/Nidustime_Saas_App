@@ -15,6 +15,8 @@ class Session {
     required this.permissions,
     required this.roles,
     this.employeeId,
+    this.userId,
+    this.tenantId,
     this.shiftId,
     this.tenantTimezone = 'UTC',
     this.employeeTimezone,
@@ -28,6 +30,10 @@ class Session {
   final Set<String> permissions;
   final List<String> roles;
   final int? employeeId;
+  final int? userId;
+
+  /// Tenant primary key (may differ from the URL slug [tenant]); used for broadcast channels.
+  final String? tenantId;
   final int? shiftId;
   final String tenantTimezone;
   final String? employeeTimezone;
@@ -70,6 +76,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     final perms = await _store.read(key: 'permissions');
     final roles = await _store.read(key: 'roles');
     final empId = await _store.read(key: 'employeeId');
+    final userId = await _store.read(key: 'userId');
+    final tenantId = await _store.read(key: 'tenantId');
     final shiftId = await _store.read(key: 'shiftId');
     final tenantTz = await _store.read(key: 'tenantTz');
     final employeeTz = await _store.read(key: 'employeeTz');
@@ -84,6 +92,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
         permissions: (perms ?? '').split('\n').where((e) => e.isNotEmpty).toSet(),
         roles: (roles ?? '').split('\n').where((e) => e.isNotEmpty).toList(),
         employeeId: int.tryParse(empId ?? ''),
+        userId: int.tryParse(userId ?? ''),
+        tenantId: (tenantId ?? '').isEmpty ? null : tenantId,
         shiftId: int.tryParse(shiftId ?? ''),
         tenantTimezone: tenantTz ?? 'UTC',
         employeeTimezone: (employeeTz ?? '').isEmpty ? null : employeeTz,
@@ -134,6 +144,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       permissions: perms,
       roles: roles,
       employeeId: int.tryParse('${emp?['id']}'),
+      userId: int.tryParse('${user['id']}'),
+      tenantId: asStr((user['tenant'] as Map?)?['id']).isEmpty ? null : asStr((user['tenant'] as Map?)?['id']),
       shiftId: int.tryParse('${emp?['shift_id']}'),
       tenantTimezone: '${(user['tenantSettings'] as Map?)?['timezone'] ?? 'UTC'}',
       employeeTimezone: (emp?['timezone'] as String?)?.isNotEmpty == true ? emp!['timezone'] as String : null,
@@ -147,6 +159,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     await _store.write(key: 'permissions', value: perms.join('\n'));
     await _store.write(key: 'roles', value: roles.join('\n'));
     await _store.write(key: 'employeeId', value: s.employeeId?.toString() ?? '');
+    await _store.write(key: 'userId', value: s.userId?.toString() ?? '');
+    await _store.write(key: 'tenantId', value: s.tenantId ?? '');
     await _store.write(key: 'shiftId', value: s.shiftId?.toString() ?? '');
     await _store.write(key: 'tenantTz', value: s.tenantTimezone);
     await _store.write(key: 'employeeTz', value: s.employeeTimezone ?? '');
@@ -162,7 +176,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         await _client!.get('logout');
       } catch (_) {}
     }
-    for (final k in ['token', 'userName', 'permissions', 'roles', 'employeeId', 'shiftId', 'tenantTz', 'employeeTz', 'shiftStart', 'shiftEnd']) {
+    for (final k in ['token', 'userName', 'permissions', 'roles', 'employeeId', 'userId', 'tenantId', 'shiftId', 'tenantTz', 'employeeTz', 'shiftStart', 'shiftEnd']) {
       await _store.delete(key: k);
     }
     _client = null;

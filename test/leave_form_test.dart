@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nidustime_saas_app/features/notifications/notifications.dart';
 import 'package:nidustime_saas_app/core/api/api_client.dart';
 import 'package:nidustime_saas_app/core/auth/auth_state.dart';
 import 'package:nidustime_saas_app/core/theme/glass.dart';
@@ -67,7 +68,10 @@ void main() {
     t.view.physicalSize = const Size(420, 1000);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    final container = ProviderContainer(overrides: [authProvider.overrideWith((ref) => _FakeAuth())]);
+    final container = ProviderContainer(overrides: [
+      authProvider.overrideWith((ref) => _FakeAuth()),
+      notificationsProvider.overrideWith((ref) => NotificationsController(null, null)),
+    ]);
     addTearDown(container.dispose);
     container.read(authProvider);
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));

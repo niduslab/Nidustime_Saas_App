@@ -99,6 +99,10 @@ class _LeaveScreenState extends ConsumerState<LeaveScreen> {
 
   /// Employee's current shift hours, used to bound optional leave times.
   Future<({String start, String end})?> _shift() async {
+    // Login snapshot first (what the web uses); the employees/{id} endpoint
+    // returned 404 for employee accounts, so it is only a fallback.
+    final s = ref.session;
+    if (s.shiftStart != null && s.shiftEnd != null) return (start: s.shiftStart!, end: s.shiftEnd!);
     try {
       final emp = asMap(unwrap(await ref.api.get('employees/${ref.session.employeeId}')));
       final info = asMap(emp['employeeInfo']);

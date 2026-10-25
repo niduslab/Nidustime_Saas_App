@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../api/api_client.dart';
+import '../api/json.dart';
 
 const defaultBaseUrl = 'https://backend.nidustime.com';
 
@@ -17,6 +18,8 @@ class Session {
     this.shiftId,
     this.tenantTimezone = 'UTC',
     this.employeeTimezone,
+    this.shiftStart,
+    this.shiftEnd,
   });
   final String baseUrl;
   final String tenant;
@@ -28,6 +31,8 @@ class Session {
   final int? shiftId;
   final String tenantTimezone;
   final String? employeeTimezone;
+  final String? shiftStart; // HH:mm, from the login snapshot (current_shift)
+  final String? shiftEnd;
 
   /// Permissions are snapshotted at login (backend has no refresh endpoint).
   bool can(String permission) => permissions.contains(permission);
@@ -68,6 +73,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     final shiftId = await _store.read(key: 'shiftId');
     final tenantTz = await _store.read(key: 'tenantTz');
     final employeeTz = await _store.read(key: 'employeeTz');
+    final shiftStart = await _store.read(key: 'shiftStart');
+    final shiftEnd = await _store.read(key: 'shiftEnd');
     if (token != null && tenant.isNotEmpty && name != null) {
       final s = Session(
         baseUrl: baseUrl,
@@ -80,6 +87,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
         shiftId: int.tryParse(shiftId ?? ''),
         tenantTimezone: tenantTz ?? 'UTC',
         employeeTimezone: (employeeTz ?? '').isEmpty ? null : employeeTz,
+        shiftStart: (shiftStart ?? '').isEmpty ? null : shiftStart,
+        shiftEnd: (shiftEnd ?? '').isEmpty ? null : shiftEnd,
       );
       _bind(s);
       state = AuthState(session: s, loading: false, baseUrl: baseUrl, tenant: tenant);
@@ -128,6 +137,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
       shiftId: int.tryParse('${emp?['shift_id']}'),
       tenantTimezone: '${(user['tenantSettings'] as Map?)?['timezone'] ?? 'UTC'}',
       employeeTimezone: (emp?['timezone'] as String?)?.isNotEmpty == true ? emp!['timezone'] as String : null,
+      shiftStart: _hhmm(asMap(emp?['current_shift'])['start_time']),
+      shiftEnd: _hhmm(asMap(emp?['current_shift'])['end_time']),
     );
     await _store.write(key: 'baseUrl', value: baseUrl);
     await _store.write(key: 'tenant', value: tenant);
@@ -139,6 +150,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
     await _store.write(key: 'shiftId', value: s.shiftId?.toString() ?? '');
     await _store.write(key: 'tenantTz', value: s.tenantTimezone);
     await _store.write(key: 'employeeTz', value: s.employeeTimezone ?? '');
+    await _store.write(key: 'shiftStart', value: s.shiftStart ?? '');
+    await _store.write(key: 'shiftEnd', value: s.shiftEnd ?? '');
     _bind(s);
     state = AuthState(session: s, loading: false, baseUrl: baseUrl, tenant: tenant);
   }
@@ -149,7 +162,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
         await _client!.get('logout');
       } catch (_) {}
     }
-    for (final k in ['token', 'userName', 'permissions', 'roles', 'employeeId', 'shiftId', 'tenantTz', 'employeeTz']) {
+    for (final k in ['token', 'userName', 'permissions', 'roles', 'employeeId', 'shiftId', 'tenantTz', 'employeeTz', 'shiftStart', 'shiftEnd']) {
       await _store.delete(key: k);
     }
     _client = null;
@@ -158,3 +171,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
 }
 
 final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) => AuthNotifier());
+
+/// `08:30:00` or a datetime string -> `08:30`, null when absent.
+String? _hhmm(dynamic v) {
+  final m = RegExp(r'(\d{2}):(\d{2})').firstMatch(asStr(v).length > 8 ? asStr(v).substring(11) : asStr(v));
+  return m == null ? null : '${m[1]}:${m[2]}';
+}

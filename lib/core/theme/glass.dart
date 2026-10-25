@@ -13,11 +13,32 @@ ThemeData buildTheme(Brightness b) {
     colorScheme: scheme,
     scaffoldBackgroundColor: Colors.transparent,
     appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, elevation: 0, scrolledUnderElevation: 0),
-    inputDecorationTheme: InputDecorationTheme(
-      filled: true,
-      fillColor: scheme.onSurface.withValues(alpha: 0.06),
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-    ),
+    inputDecorationTheme: _inputTheme(scheme),
+  );
+}
+
+/// Modern outlined fields: the label floats up onto the border line (with a
+/// notch) instead of sitting inside the box, and the border animates to the
+/// brand colour on focus. Applies to every TextField / dropdown in the app.
+InputDecorationTheme _inputTheme(ColorScheme scheme) {
+  OutlineInputBorder border(Color c, [double w = 1.2]) =>
+      OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: c, width: w));
+  const idle = Color(0xFFD9DDEA);
+  return InputDecorationTheme(
+    filled: true,
+    fillColor: const Color(0xFFF8F9FD),
+    floatingLabelBehavior: FloatingLabelBehavior.auto,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+    labelStyle: const TextStyle(color: Color(0xFF7A829E), fontWeight: FontWeight.w500),
+    floatingLabelStyle: const TextStyle(color: brand, fontWeight: FontWeight.w700),
+    hintStyle: const TextStyle(color: Color(0xFFA6ADC4)),
+    helperStyle: const TextStyle(color: Color(0xFF7A829E)),
+    border: border(idle),
+    enabledBorder: border(idle),
+    focusedBorder: border(brand, 1.8),
+    errorBorder: border(scheme.error),
+    focusedErrorBorder: border(scheme.error, 1.8),
+    disabledBorder: border(const Color(0xFFE8EAF2)),
   );
 }
 

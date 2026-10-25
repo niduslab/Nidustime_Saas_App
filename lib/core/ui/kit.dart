@@ -17,12 +17,40 @@ extension RefApi on WidgetRef {
   Session get session => read(authProvider).session!;
 }
 
+/// App-wide feedback banner: floats above the bottom bar (a plain SnackBar sat
+/// underneath it, so errors such as "Access denied" were never seen), with an
+/// icon and a colour accent for errors.
 void toast(BuildContext context, String msg, {bool error = false}) {
+  final accent = error ? const Color(0xFFE5484D) : const Color(0xFF2E9E5B);
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
-      content: Text(msg),
-      backgroundColor: error ? Theme.of(context).colorScheme.error : null,
+      behavior: SnackBarBehavior.floating,
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 108),
+      padding: EdgeInsets.zero,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      duration: Duration(seconds: error ? 6 : 3),
+      content: Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border(left: BorderSide(color: accent, width: 5)),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 24, offset: const Offset(0, 8))],
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(error ? Icons.error_rounded : Icons.check_circle_rounded, color: accent, size: 22),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text(error ? 'Something went wrong' : 'Done', style: const TextStyle(color: Color(0xFF0F1633), fontWeight: FontWeight.w700, fontSize: 14)),
+              const SizedBox(height: 2),
+              Text(msg, style: const TextStyle(color: Color(0xFF51597A), fontSize: 13, height: 1.3)),
+            ]),
+          ),
+        ]),
+      ),
     ));
 }
 

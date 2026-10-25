@@ -20,6 +20,7 @@ class ApiClient {
     required String baseUrl,
     required String tenant,
     String? token,
+    String? deviceId,
     void Function()? onUnauthenticated,
   })  : _token = token,
         _onUnauthenticated = onUnauthenticated,
@@ -27,7 +28,7 @@ class ApiClient {
           baseUrl: '${baseUrl.replaceAll(RegExp(r'/+$'), '')}/$tenant/api/v1/',
           connectTimeout: const Duration(seconds: 15),
           receiveTimeout: const Duration(seconds: 30),
-          headers: {'Accept': 'application/json', 'X-Client-Type': 'mobile'},
+          headers: {'Accept': 'application/json', 'X-Client-Type': 'mobile', 'X-Device-Id': ?deviceId},
         )) {
     dio.interceptors.add(InterceptorsWrapper(onRequest: (o, h) {
       if (_token != null) o.headers['Authorization'] = 'Bearer $_token';
@@ -79,6 +80,11 @@ class ApiClient {
     }
     if (code == null) {
       return ApiException('Cannot reach server. Check connection.');
+    }
+    // The IP-whitelist middleware answers a bare "Access denied".
+    if (code == 403 && (msg == null || msg.toLowerCase().trim() == 'access denied')) {
+      return ApiException('Access denied. Your current network is not allowed to do this. '
+          'Connect to your office network or contact your administrator.', statusCode: code);
     }
     return ApiException(
       msg ?? 'Request failed ($code)',

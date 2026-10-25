@@ -6,9 +6,9 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../api/api_client.dart';
 
-/// Public Reverb app key of the production backend (same value the web app
-/// ships as VITE_REVERB_APP_KEY; it is not a secret).
-const reverbAppKey = 'w4yz0iz3m67pae49w6zd';
+/// Public Reverb app key of the live backend (same value baked into the live web bundle;
+/// it is not a secret).
+const reverbAppKey = 'tyh085wigtpk8xnwxgwc';
 
 /// Minimal Pusher-protocol client for Laravel Reverb: one private channel,
 /// authorised through the tenant `broadcasting/auth` route with the bearer

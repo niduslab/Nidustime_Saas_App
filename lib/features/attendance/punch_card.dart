@@ -1,6 +1,6 @@
 import 'dart:async';
-import 'dart:io' show Platform;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
@@ -32,21 +32,37 @@ const _tint = {
   _Punch.mealEnd: Color(0xFFE0A526),
 };
 
-Map<String, dynamic> _device() => {'platform': 'mobile', 'os': Platform.operatingSystem};
+Map<String, dynamic> _device() => {'platform': 'mobile', 'os': defaultTargetPlatform.name}; // dart:io Platform throws on web
 
-/// Punches are online-only: the server clock is authoritative.
+/// Best-effort position: a slow or missing fix must never block a punch. Falls
+/// back to the last known fix, then to no location at all; the server still
+/// enforces the geofence and answers with its own message if one is required.
 Future<Map<String, double>?> _location(BuildContext context) async {
+  String? why;
   try {
-    if (!await Geolocator.isLocationServiceEnabled()) throw 'Location services are off';
-    var p = await Geolocator.checkPermission();
-    if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
-    if (p == LocationPermission.denied || p == LocationPermission.deniedForever) throw 'Location permission denied';
-    final pos = await Geolocator.getCurrentPosition(locationSettings: const LocationSettings(accuracy: LocationAccuracy.high));
-    return {'latitude': pos.latitude, 'longitude': pos.longitude};
-  } catch (e) {
-    if (context.mounted) toast(context, '$e', error: true);
-    return null;
+    if (!await Geolocator.isLocationServiceEnabled()) {
+      why = 'Location services are off';
+    } else {
+      var p = await Geolocator.checkPermission();
+      if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
+      if (p == LocationPermission.denied || p == LocationPermission.deniedForever) {
+        why = 'Location permission denied';
+      } else {
+        final pos = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 10)),
+        );
+        return {'latitude': pos.latitude, 'longitude': pos.longitude};
+      }
+    }
+  } catch (_) {
+    why = 'Could not get your location';
+    try {
+      final last = await Geolocator.getLastKnownPosition();
+      if (last != null) return {'latitude': last.latitude, 'longitude': last.longitude};
+    } catch (_) {}
   }
+  if (context.mounted) toast(context, '$why. Punching without location.');
+  return null;
 }
 
 Future<String?> askEarlyLeaveReason(BuildContext context, String minutes) {
@@ -115,6 +131,7 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
   }
 
   void _reload() {
+    if (!mounted) return;
     setState(() {
       _future = _load();
     });
@@ -138,13 +155,15 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
 
   Future<void> _run(Future<void> Function() action, String done) async {
     if (_acting) return; // block duplicate taps
-    setState(() => _acting = true);
+    if (mounted) setState(() => _acting = true);
     try {
       await action();
       if (mounted) toast(context, done);
       _reload();
     } on ApiException catch (e) {
       if (mounted) toast(context, e.message, error: true);
+    } catch (e) {
+      if (mounted) toast(context, 'Could not complete the punch. Please try again.', error: true);
     } finally {
       if (mounted) setState(() => _acting = false);
     }
@@ -159,25 +178,23 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
           return;
         }
         final loc = await _location(context);
-        if (loc == null) return;
         await _run(() async {
           await ref.api.post('attendances/punch-in', body: {
             'employee_id': s.employeeId,
             'shift_id': s.shiftId,
             'clock_in': DateTime.now().toUtc().toIso8601String(),
             'clock_in_method': 'mobile',
-            'clock_in_location': loc,
+            'clock_in_location': ?loc,
             'clock_in_device': _device(),
           });
         }, 'Clocked in');
       case _Punch.timeOut:
         final loc = await _location(context);
-        if (loc == null) return;
         Future<void> send([String? reason]) => ref.api.put('attendances/punch-out', body: {
               'employee_id': s.employeeId,
               'clock_out_method': 'mobile',
               'clock_out_device': _device(),
-              'clock_out_location': loc,
+              'clock_out_location': ?loc,
               'early_leave_reason': ?reason,
             });
         await _run(() async {
@@ -199,12 +216,11 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
       case _Punch.mealEnd:
         final start = p == _Punch.mealStart;
         final loc = await _location(context);
-        if (loc == null) return;
         final k = start ? 'meal_start' : 'meal_end';
         await _run(() async {
           await ref.api.put(start ? 'attendances/meal-in' : 'attendances/meal-out', body: {
             'employee_id': s.employeeId,
-            '${k}_location': loc,
+            '${k}_location': ?loc,
             '${k}_device': _device(),
           });
         }, start ? 'Meal started' : 'Meal ended');

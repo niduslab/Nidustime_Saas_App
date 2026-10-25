@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -60,6 +62,19 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 
   ApiClient? _client;
+  String? _deviceId;
+
+  /// Random per-install id. The backend keys this app's token on it, so a
+  /// browser or another phone signing in no longer ends this session.
+  Future<String> _installId() async {
+    var id = _deviceId ?? await _store.read(key: 'deviceId');
+    if (id == null || id.isEmpty) {
+      final r = Random.secure();
+      id = List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+      await _store.write(key: 'deviceId', value: id);
+    }
+    return _deviceId = id;
+  }
 
   /// Client bound to the current session. Throws if signed out.
   ApiClient get client {
@@ -100,15 +115,17 @@ class AuthNotifier extends StateNotifier<AuthState> {
         shiftStart: (shiftStart ?? '').isEmpty ? null : shiftStart,
         shiftEnd: (shiftEnd ?? '').isEmpty ? null : shiftEnd,
       );
-      _bind(s);
+      await _bind(s);
       state = AuthState(session: s, loading: false, baseUrl: baseUrl, tenant: tenant);
     } else {
       state = AuthState(loading: false, baseUrl: baseUrl, tenant: tenant);
     }
   }
 
-  void _bind(Session s) {
+  Future<void> _bind(Session s) async {
+    final deviceId = await _installId();
     _client = ApiClient(
+      deviceId: deviceId,
       baseUrl: s.baseUrl,
       tenant: s.tenant,
       token: s.token,
@@ -123,7 +140,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     required String password,
   }) async {
     final isEmail = identifier.contains('@');
-    final anon = ApiClient(baseUrl: baseUrl, tenant: tenant);
+    final anon = ApiClient(baseUrl: baseUrl, tenant: tenant, deviceId: await _installId());
     final res = await anon.post('login', body: {
       isEmail ? 'email' : 'employee_code': identifier,
       'password': password,
@@ -166,7 +183,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     await _store.write(key: 'employeeTz', value: s.employeeTimezone ?? '');
     await _store.write(key: 'shiftStart', value: s.shiftStart ?? '');
     await _store.write(key: 'shiftEnd', value: s.shiftEnd ?? '');
-    _bind(s);
+    await _bind(s);
     state = AuthState(session: s, loading: false, baseUrl: baseUrl, tenant: tenant);
   }
 

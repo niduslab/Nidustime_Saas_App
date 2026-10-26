@@ -72,7 +72,8 @@ class _DaySheetState extends ConsumerState<DaySheet> {
 
   Future<Map<String, dynamic>> _load() async => asMap(unwrap(await ref.api.get('dashboard/employee-day', query: {'date': widget.dateKey})));
 
-  DateTime? _t(dynamic wall) => displayWall(asStr(wall), ref.session);
+  /// Attendance and break times are tenant wall clock, shown as stored.
+  DateTime? _t(dynamic wall) => tenantWall(asStr(wall));
 
   String _hm(dynamic wall) {
     final d = _t(wall);
@@ -164,7 +165,7 @@ class _DaySheetState extends ConsumerState<DaySheet> {
     final children = <Widget>[
       for (final h in holidays) _banner(Icons.celebration_rounded, _orange, asStr(h['name']), asStr(h['description']).isEmpty ? 'Public holiday' : asStr(h['description'])),
       if (isHoliday && holidays.isEmpty) _banner(Icons.celebration_rounded, _orange, 'Holiday', 'Non-working day'),
-      if (isOff && !isHoliday) _banner(Icons.weekend_rounded, _grey, 'Weekly off day', 'No work scheduled'),
+      if (isOff && !isHoliday) _banner(Icons.weekend_rounded, _grey, 'Weekly off day', att.isNotEmpty ? 'You worked on this day' : 'No work scheduled'),
       if (att.isNotEmpty) _attendanceCard(att),
       if (att.isEmpty && !isHoliday && !isOff && widget.dateKey.compareTo(tenantToday(ref.session)) <= 0) _banner(Icons.fingerprint_rounded, _grey, 'No punches recorded', 'No clock in or out was recorded for this day'),
       if (leaves.isNotEmpty)
@@ -296,7 +297,8 @@ class _DaySheetState extends ConsumerState<DaySheet> {
       );
 
   Widget _meeting(Map<String, dynamic> m) {
-    final st = _t(m['start_time']);
+    // Meetings are re-expressed for the viewer's timezone (override, else tenant).
+    final st = displayWall(asStr(m['start_time']), ref.session);
     final end = st?.add(Duration(minutes: asInt(m['duration'])));
     final link = asStr(m['meeting_link']);
     return Padding(

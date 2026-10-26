@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/theme/glass.dart';
@@ -15,10 +16,13 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   late final _server = TextEditingController(text: ref.read(authProvider).baseUrl);
   late final _tenant = TextEditingController(text: ref.read(authProvider).tenant);
-  final _id = TextEditingController();
+  late final _id = TextEditingController(text: ref.read(authProvider).identifier);
   final _pw = TextEditingController();
   bool _busy = false;
   bool _showPw = false;
+
+  /// Company + account from the last successful sign-in: only the password is asked.
+  late bool _remembered = ref.read(authProvider).tenant.isNotEmpty && ref.read(authProvider).identifier.isNotEmpty;
   String? _error;
 
   @override
@@ -64,31 +68,38 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 440),
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  FadeSlideIn(child: _brand()),
+                  FadeSlideIn(child: _navbar()),
+                  const SizedBox(height: 22),
+                  FadeSlideIn(index: 1, child: _brand()),
                   const SizedBox(height: 22),
                   FadeSlideIn(
-                    index: 1,
+                    index: 2,
                     child: GlassPanel(
                       radius: 26,
                       padding: const EdgeInsets.all(22),
                       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        TextField(
-                          controller: _tenant,
-                          autocorrect: false,
-                          textInputAction: TextInputAction.next,
-                          decoration: const InputDecoration(labelText: 'Company (tenant)', prefixIcon: Icon(Icons.business_rounded)),
-                        ),
-                        const SizedBox(height: 14),
-                        TextField(
-                          controller: _id,
-                          autocorrect: false,
-                          keyboardType: TextInputType.emailAddress,
-                          textInputAction: TextInputAction.next,
-                          decoration: const InputDecoration(labelText: 'Email or employee code', prefixIcon: Icon(Icons.person_rounded)),
-                        ),
+                        if (_remembered) ...[
+                          _accountCard(),
+                        ] else ...[
+                          TextField(
+                            controller: _tenant,
+                            autocorrect: false,
+                            textInputAction: TextInputAction.next,
+                            decoration: const InputDecoration(labelText: 'Company (tenant)', prefixIcon: Icon(Icons.business_rounded)),
+                          ),
+                          const SizedBox(height: 14),
+                          TextField(
+                            controller: _id,
+                            autocorrect: false,
+                            keyboardType: TextInputType.emailAddress,
+                            textInputAction: TextInputAction.next,
+                            decoration: const InputDecoration(labelText: 'Email or employee code', prefixIcon: Icon(Icons.person_rounded)),
+                          ),
+                        ],
                         const SizedBox(height: 14),
                         TextField(
                           controller: _pw,
+                          autofocus: _remembered,
                           obscureText: !_showPw,
                           enableSuggestions: false,
                           autocorrect: false,
@@ -109,7 +120,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                            onPressed: _busy ? null : () => context.go('/forgot-password'),
+                            child: const Text('Forgot password?', style: TextStyle(fontWeight: FontWeight.w700)),
+                          ),
+                        ),
                         Theme(
                           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
                           child: ExpansionTile(
@@ -145,13 +162,81 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  const FadeSlideIn(index: 2, child: Center(child: _SecureBadge())),
+                  const FadeSlideIn(index: 3, child: Center(child: _SecureBadge())),
                 ]),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  /// The remembered company and account, with a way out for someone else.
+  Widget _accountCard() {
+    final id = _id.text.trim();
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 12, 6, 12),
+      decoration: BoxDecoration(color: const Color(0xFFF8F9FD), border: Border.all(color: const Color(0xFFD9DDEA)), borderRadius: BorderRadius.circular(16)),
+      child: Row(children: [
+        CircleAvatar(
+          radius: 22,
+          backgroundColor: brand.withValues(alpha: 0.14),
+          child: Text(id.isEmpty ? '?' : id[0].toUpperCase(), style: const TextStyle(color: brand, fontWeight: FontWeight.w800, fontSize: 18)),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Welcome back', style: TextStyle(fontSize: 11.5, color: kMuted, fontWeight: FontWeight.w600)),
+            Text(id, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: kInk)),
+            Text(_tenant.text.trim(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: kMuted, fontWeight: FontWeight.w500)),
+          ]),
+        ),
+        TextButton(
+          onPressed: _busy
+              ? null
+              : () async {
+                  await ref.read(authProvider.notifier).forgetAccount();
+                  if (!mounted) return;
+                  setState(() {
+                    _remembered = false;
+                    _tenant.clear();
+                    _id.clear();
+                    _pw.clear();
+                  });
+                },
+          child: const Text('Not you?', style: TextStyle(fontWeight: FontWeight.w700)),
+        ),
+      ]),
+    );
+  }
+
+  /// The website's navbar brand: the NT mark in its indigo-ringed rounded square
+  /// followed by the product name.
+  Widget _navbar() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.82),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: Colors.white, width: 1.2),
+        boxShadow: [BoxShadow(color: const Color(0xFF3B3F8F).withValues(alpha: 0.14), blurRadius: 18, offset: const Offset(0, 6))],
+      ),
+      child: Row(children: [
+        Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0xFFA5B4FC), width: 2)),
+          clipBehavior: Clip.antiAlias,
+          child: SvgPicture.asset('assets/images/nt-logo-3.svg', fit: BoxFit.cover),
+        ),
+        const SizedBox(width: 10),
+        const Text('NidusTime', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: kInk, letterSpacing: 0.2)),
+        const Spacer(),
+        const Icon(Icons.verified_user_rounded, size: 18, color: kGreen),
+        const SizedBox(width: 4),
+        const Text('Employee', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: kMuted)),
+      ]),
     );
   }
 
@@ -171,9 +256,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         child: SvgPicture.asset('assets/images/nt-logo.svg', fit: BoxFit.contain),
       ),
       const SizedBox(height: 16),
-      const Text('NidusTime', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: 0.3)),
-      const SizedBox(height: 2),
-      const Text('Sign in to your workspace', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 14.5, fontWeight: FontWeight.w600)),
+      const Text('Sign in to your workspace', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800, height: 1.15)),
+      const SizedBox(height: 4),
+      Text(_remembered ? 'Enter your password to continue' : 'Use your company, email and password', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
     ]);
   }
 }

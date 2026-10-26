@@ -7,9 +7,11 @@ import 'package:geolocator/geolocator.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/api/json.dart';
+import '../../core/time/shift_rules.dart';
 import '../../core/time/tenant_time.dart';
 import '../../core/ui/fx.dart';
 import '../../core/ui/kit.dart';
+import '../profile/profile.dart';
 
 enum _Punch { timeIn, timeOut, mealStart, mealEnd }
 
@@ -234,7 +236,9 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
   static const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  DateTime get _shown => displayWall('${ymd(_now)} ${two(_now.hour)}:${two(_now.minute)}:${two(_now.second)}', ref.session) ?? _now;
+  /// Live clock: tenant wall time, the same frame the server stamps every punch in
+  /// (and the one the web dashboard's punch times are shown in).
+  DateTime get _shown => _now;
 
   /// Raw tenant wall clock (no timezone conversion) so it can be subtracted from [_now].
   DateTime? _wall(dynamic v) {
@@ -286,14 +290,31 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
         }
         final t = snap.data!;
         final a = t.attendance;
-        final s = ref.session;
         final shift = asMap(a['shift']);
-        final clockIn = displayWall(asStr(a['clock_in']), s);
-        final clockOut = displayWall(asStr(a['clock_out']), s);
-        final mealStart = displayWall(asStr(a['meal_start']), s);
-        final mealEnd = displayWall(asStr(a['meal_end']), s);
-        final sched = displayWall(asStr(a['scheduled_clock_in']), s);
-        final lateMin = (asStr(a['status']) == 'late' && clockIn != null && sched != null) ? clockIn.difference(sched).inMinutes : 0;
+        // Punch and shift times are tenant wall clock, shown exactly as stored.
+        final clockIn = tenantWall(asStr(a['clock_in']));
+        final clockOut = tenantWall(asStr(a['clock_out']));
+        final mealStart = tenantWall(asStr(a['meal_start']));
+        final mealEnd = tenantWall(asStr(a['meal_end']));
+
+        // Late / flex follow the tenant's own settings (Employee Management > flexible
+        // time), not just the status stamped at punch time.
+        final settings = asMap(ref.watch(profileProvider).valueOrNull?['tenantSettings']);
+        final rules = settings.isEmpty ? null : ShiftRules.fromSettings(settings);
+        final shiftStartAt = clockIn == null ? null : shiftAt(clockIn, asStr(shift['start_time']));
+        var shiftEndAt = clockIn == null ? null : shiftAt(clockIn, asStr(shift['end_time']));
+        if (shiftEndAt != null && shiftStartAt != null && !shiftEndAt.isAfter(shiftStartAt)) shiftEndAt = shiftEndAt.add(const Duration(days: 1));
+        final shiftFlex = shift['flex_minutes'] == null ? null : asInt(shift['flex_minutes']);
+        int lateMin;
+        int flexExt = 0;
+        if (rules != null && clockIn != null && shiftStartAt != null) {
+          lateMin = rules.lateMinutes(schedStart: shiftStartAt, clockIn: clockIn, buffer: asInt(shift['buffer_time']), shiftFlex: shiftFlex);
+          flexExt = rules.extension(schedStart: shiftStartAt, clockIn: clockIn, shiftFlex: shiftFlex);
+        } else {
+          final sched = tenantWall(asStr(a['scheduled_clock_in']));
+          lateMin = (asStr(a['status']) == 'late' && clockIn != null && sched != null) ? clockIn.difference(sched).inMinutes : 0;
+        }
+        final dayEnds = (clockIn != null && shiftEndAt != null) ? shiftEndAt.add(Duration(minutes: flexExt)) : null;
         final available = _available(a);
         final inNow = clockIn != null && clockOut == null;
         final finished = clockIn != null && clockOut != null;
@@ -326,11 +347,29 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
           const SizedBox(height: 12),
           Row(children: [tile(_Punch.mealStart, 2), const SizedBox(width: 12), tile(_Punch.mealEnd, 3)]),
           const SizedBox(height: 12),
-          _infoBar(shift: shift, inNow: inNow, finished: finished, onBreak: onBreak, workedMin: workedMin, brk: t.brk, clockIn: clockIn),
+          if (lateMin > 0 && inNow) _lateBanner(lateMin),
+          _infoBar(shift: shift, inNow: inNow, finished: finished, onBreak: onBreak, workedMin: workedMin, brk: t.brk, clockIn: clockIn, lateMin: lateMin, dayEnds: dayEnds, flexExt: flexExt),
         ]);
       },
     );
   }
+
+  Widget _lateBanner(int minutes) => Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: const Color(0xFFFFF1F1), border: Border.all(color: const Color(0xFFF7C9C9)), borderRadius: BorderRadius.circular(14)),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Icon(Icons.error_outline_rounded, color: kRed, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Late Arrival', style: TextStyle(color: Color(0xFFB42318), fontWeight: FontWeight.w800, fontSize: 13.5)),
+              Text('You clocked in ${fmtDuration(minutes)} after your allowed start time.', style: const TextStyle(color: Color(0xFFB42318), fontSize: 12, height: 1.3)),
+            ]),
+          ),
+        ]),
+      );
 
   Widget _infoBar({
     required Map<String, dynamic> shift,
@@ -340,6 +379,9 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
     required int? workedMin,
     required Map<String, dynamic> brk,
     required DateTime? clockIn,
+    int lateMin = 0,
+    DateTime? dayEnds,
+    int flexExt = 0,
   }) {
     final String status;
     final Color c;
@@ -347,13 +389,13 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
       status = 'Not clocked in yet';
       c = const Color(0xFF7A869A);
     } else if (finished) {
-      status = 'Day complete · ${fmtMinutes(workedMin ?? 0)} worked';
+      status = 'Day complete · ${fmtDuration(workedMin ?? 0)} worked';
       c = kGreen;
     } else if (onBreak) {
       status = 'On break';
       c = const Color(0xFFE09A1A);
     } else {
-      status = 'Working · ${fmtMinutes(workedMin ?? 0)}';
+      status = 'Working · ${fmtDuration((workedMin ?? 0) < 0 ? 0 : workedMin ?? 0)}';
       c = kGreen;
     }
     return GlassPanel(
@@ -375,6 +417,11 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
             ),
             const SizedBox(height: 2),
             Text(status, style: TextStyle(fontSize: 12, color: c, fontWeight: FontWeight.w700)),
+            if (dayEnds != null && !finished)
+              Text(
+                'Day ends ${hm12(dayEnds)}${flexExt > 0 ? ' · flex +${fmtDuration(flexExt)}' : ''}',
+                style: const TextStyle(fontSize: 11.5, color: kMuted, fontWeight: FontWeight.w600),
+              ),
           ]),
         ),
         if (inNow)
@@ -387,6 +434,7 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
     );
   }
 
+  /// Shift times are the tenant's own clock times, shown as configured.
   String _shiftTime(dynamic v) {
     final m = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(asStr(v));
     if (m == null) return asStr(v);

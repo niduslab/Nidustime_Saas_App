@@ -42,16 +42,37 @@ class Session {
   final String? shiftStart; // HH:mm, from the login snapshot (current_shift)
   final String? shiftEnd;
 
+  Session withTimezones({String? tenant, String? employee}) => Session(
+        baseUrl: baseUrl,
+        tenant: this.tenant,
+        token: token,
+        userName: userName,
+        permissions: permissions,
+        roles: roles,
+        employeeId: employeeId,
+        userId: userId,
+        tenantId: tenantId,
+        shiftId: shiftId,
+        tenantTimezone: tenant ?? tenantTimezone,
+        employeeTimezone: (employee ?? '').isEmpty ? null : employee,
+        shiftStart: shiftStart,
+        shiftEnd: shiftEnd,
+      );
+
   /// Permissions are snapshotted at login (backend has no refresh endpoint).
   bool can(String permission) => permissions.contains(permission);
 }
 
 class AuthState {
-  const AuthState({this.session, this.loading = true, this.baseUrl = defaultBaseUrl, this.tenant = ''});
+  const AuthState({this.session, this.loading = true, this.baseUrl = defaultBaseUrl, this.tenant = '', this.identifier = ''});
   final Session? session;
   final bool loading;
   final String baseUrl;
   final String tenant;
+
+  /// Email / employee code of the last successful sign-in, so the login screen
+  /// only needs the password next time. Never the password itself.
+  final String identifier;
 }
 
 const _store = FlutterSecureStorage();
@@ -86,6 +107,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> _restore() async {
     final baseUrl = await _store.read(key: 'baseUrl') ?? defaultBaseUrl;
     final tenant = await _store.read(key: 'tenant') ?? '';
+    final identifier = await _store.read(key: 'identifier') ?? '';
     final token = await _store.read(key: 'token');
     final name = await _store.read(key: 'userName');
     final perms = await _store.read(key: 'permissions');
@@ -116,9 +138,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
         shiftEnd: (shiftEnd ?? '').isEmpty ? null : shiftEnd,
       );
       await _bind(s);
-      state = AuthState(session: s, loading: false, baseUrl: baseUrl, tenant: tenant);
+      state = AuthState(session: s, loading: false, baseUrl: baseUrl, tenant: tenant, identifier: identifier);
     } else {
-      state = AuthState(loading: false, baseUrl: baseUrl, tenant: tenant);
+      state = AuthState(loading: false, baseUrl: baseUrl, tenant: tenant, identifier: identifier);
     }
   }
 
@@ -171,6 +193,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     );
     await _store.write(key: 'baseUrl', value: baseUrl);
     await _store.write(key: 'tenant', value: tenant);
+    await _store.write(key: 'identifier', value: identifier);
     await _store.write(key: 'token', value: token);
     await _store.write(key: 'userName', value: s.userName);
     await _store.write(key: 'permissions', value: perms.join('\n'));
@@ -184,7 +207,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     await _store.write(key: 'shiftStart', value: s.shiftStart ?? '');
     await _store.write(key: 'shiftEnd', value: s.shiftEnd ?? '');
     await _bind(s);
-    state = AuthState(session: s, loading: false, baseUrl: baseUrl, tenant: tenant);
+    state = AuthState(session: s, loading: false, baseUrl: baseUrl, tenant: tenant, identifier: identifier);
   }
 
   Future<void> signOut({bool remote = true}) async {
@@ -197,7 +220,30 @@ class AuthNotifier extends StateNotifier<AuthState> {
       await _store.delete(key: k);
     }
     _client = null;
-    state = AuthState(loading: false, baseUrl: state.baseUrl, tenant: state.tenant);
+    // Company and account are kept so the next sign-in only asks for the password.
+    state = AuthState(loading: false, baseUrl: state.baseUrl, tenant: state.tenant, identifier: state.identifier);
+  }
+
+  /// The tenant timezone, or an admin-set override for this employee, can change
+  /// after login. Keep the session in step with the profile so every screen shows
+  /// times in the right zone without a fresh sign-in.
+  Future<void> applyTimezones({String? tenant, String? employee}) async {
+    final s = state.session;
+    if (s == null) return;
+    final newTenant = (tenant ?? '').isEmpty ? s.tenantTimezone : tenant!;
+    final newEmployee = (employee ?? '').isEmpty ? null : employee;
+    if (newTenant == s.tenantTimezone && newEmployee == s.employeeTimezone) return;
+    final next = s.withTimezones(tenant: newTenant, employee: newEmployee);
+    await _store.write(key: 'tenantTz', value: next.tenantTimezone);
+    await _store.write(key: 'employeeTz', value: next.employeeTimezone ?? '');
+    state = AuthState(session: next, loading: false, baseUrl: state.baseUrl, tenant: state.tenant, identifier: state.identifier);
+  }
+
+  /// "Not you?" on the login screen: forget the remembered company and account.
+  Future<void> forgetAccount() async {
+    await _store.delete(key: 'tenant');
+    await _store.delete(key: 'identifier');
+    state = AuthState(loading: false, baseUrl: state.baseUrl);
   }
 }
 

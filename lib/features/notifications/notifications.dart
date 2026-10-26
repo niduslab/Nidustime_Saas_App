@@ -11,6 +11,7 @@ import '../../core/auth/auth_state.dart';
 import '../../core/realtime/reverb_socket.dart';
 import '../../core/theme/glass.dart';
 import '../../core/ui/kit.dart';
+import '../profile/profile.dart';
 
 /// Flattens both shapes into one map: the REST list returns `formatted_data`
 /// (payload merged at top level), the broadcast sends `{id, type, data:{...}}`.
@@ -266,6 +267,16 @@ class LiveNotificationHost extends ConsumerWidget {
             },
           ),
         ));
+    });
+    // Admin can change the tenant timezone or this employee's own timezone at any
+    // time; follow the profile so times switch without signing in again.
+    ref.listen(profileProvider, (_, next) {
+      final u = next.valueOrNull;
+      if (u == null || u.isEmpty) return;
+      ref.read(authProvider.notifier).applyTimezones(
+            tenant: asStr(asMap(u['tenantSettings'])['timezone']),
+            employee: asStr(asMap(u['employeeInfo'])['timezone']),
+          );
     });
     // Keep the controller (and its socket) alive for the whole signed-in shell.
     ref.watch(notificationsProvider.select((s) => s.live));

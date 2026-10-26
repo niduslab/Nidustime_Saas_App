@@ -24,6 +24,9 @@ class _TimeWalletScreenState extends ConsumerState<TimeWalletScreen> {
 
   void _reload() => setState(() { _future = _load(); });
 
+  /// `annual_leave` -> `Annual Leave` (comp time is earned from overtime).
+  String _label(String t) => t == 'comp_time' ? 'Overtime (Comp)' : t.split('_').map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1)).join(' ');
+
   @override
   Widget build(BuildContext context) {
     return ScreenFrame(
@@ -51,9 +54,9 @@ class _TimeWalletScreenState extends ConsumerState<TimeWalletScreen> {
                         width: 170,
                         child: GlassCard(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                            Text(asStr(w['type']).replaceAll('_', ' '), style: Theme.of(context).textTheme.labelMedium),
-                            Text(asStr(w['balance']), style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, color: brand)),
-                            if (asDouble(w['monthly_allocation']) > 0) Text('+${asStr(w['monthly_allocation'])}/month', style: Theme.of(context).textTheme.bodySmall),
+                            Text(_label(asStr(w['type'])), style: Theme.of(context).textTheme.labelMedium),
+                            Text(fmtDuration(asDouble(w['balance'])), style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, color: asDouble(w['balance']) < 0 ? statusColor('rejected') : brand)),
+                            if (asDouble(w['monthly_allocation']) > 0) Text('+${fmtDuration(asDouble(w['monthly_allocation']))} / month', style: Theme.of(context).textTheme.bodySmall),
                           ]),
                         ),
                       ),
@@ -83,13 +86,13 @@ class _TimeWalletScreenState extends ConsumerState<TimeWalletScreen> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(asStr(h['description']).isEmpty ? asStr(h['_type']).replaceAll('_', ' ') : asStr(h['description'])),
+                          Text(asStr(h['description']).isEmpty ? _label(asStr(h['_type'])) : asStr(h['description'])),
                           Text(asStr(h['date']).split('T').first, style: Theme.of(context).textTheme.bodySmall),
                         ]),
                       ),
                       Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                        Text('${h['operation'] == 'credit' ? '+' : '-'}${asStr(h['amount'])}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                        Text('→ ${asStr(h['new_balance'])}', style: Theme.of(context).textTheme.bodySmall),
+                        Text('${h['operation'] == 'credit' ? '+' : '-'}${fmtDuration(asDouble(h['amount']))}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                        Text('Balance ${fmtDuration(asDouble(h['new_balance']))}', style: Theme.of(context).textTheme.bodySmall),
                       ]),
                     ]),
                   ),

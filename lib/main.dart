@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'core/auth/auth_state.dart';
 import 'core/nav/menu.dart';
 import 'core/theme/glass.dart';
+import 'features/auth/forgot_password_screen.dart';
 import 'features/auth/login_screen.dart';
 import 'features/activity/activity_screens.dart';
 import 'features/activity/meetings_summary_screen.dart';
@@ -84,12 +85,14 @@ class _NidusAppState extends ConsumerState<NidusApp> {
       final auth = ref.read(authProvider);
       if (auth.loading) return null;
       final signedIn = auth.session != null;
-      final atLogin = state.uri.path == '/login';
-      if (!signedIn) return atLogin ? null : '/login';
-      return atLogin ? '/' : null;
+      final path = state.uri.path;
+      final atAuth = path == '/login' || path == '/forgot-password';
+      if (!signedIn) return atAuth ? null : '/login';
+      return atAuth ? '/' : null;
     },
     routes: [
       GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
+      GoRoute(path: '/forgot-password', builder: (_, _) => const ForgotPasswordScreen()),
       ShellRoute(
         builder: (_, _, child) => LiveNotificationHost(child: AppShell(child: child)),
         routes: [

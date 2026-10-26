@@ -103,7 +103,6 @@ class _HistoryTabState extends ConsumerState<_HistoryTab> {
 
   @override
   Widget build(BuildContext context) {
-    final s = ref.session;
     return Column(children: [
       Row(mainAxisAlignment: MainAxisAlignment.center, children: [
         IconButton(onPressed: () => _go(-1), icon: const Icon(Icons.chevron_left_rounded)),
@@ -129,7 +128,7 @@ class _HistoryTabState extends ConsumerState<_HistoryTab> {
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(asStr(r['work_date']).split('T').first, style: const TextStyle(fontWeight: FontWeight.w600)),
-                        Text('${hm(displayWall(asStr(r['clock_in']), s))} - ${hm(displayWall(asStr(r['clock_out']), s))}', style: Theme.of(context).textTheme.bodySmall),
+                        Text('${hm(tenantWall(asStr(r['clock_in'])))} - ${hm(tenantWall(asStr(r['clock_out'])))}', style: Theme.of(context).textTheme.bodySmall),
                       ]),
                     ),
                     StatusChip(status),

@@ -4,25 +4,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/json.dart';
 import '../../core/theme/glass.dart';
 import '../../core/time/tenant_time.dart';
+import '../../core/ui/fx.dart';
 import '../../core/ui/kit.dart';
+import '../dashboard/calendar_events.dart';
+import '../dashboard/day_sheet.dart';
+import '../dashboard/month_calendar.dart';
 
-class _Ev {
-  _Ev(this.kind, this.title, [this.sub = '']);
-  final String kind; // holiday | meeting | leave | task | note | attendance
-  final String title, sub;
+const _monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const _weekdayShort = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+class _CalData {
+  const _CalData(this.dash, this.events);
+  final Map<String, dynamic> dash;
+  final Map<String, List<CalEvent>> events;
 }
 
-const _kindColor = {
-  'holiday': Color(0xFFD64545),
-  'meeting': Color(0xFF5B6CFF),
-  'leave': Color(0xFFE09A1A),
-  'task': Color(0xFF2E9E5B),
-  'note': Color(0xFF9B59B6),
-  'attendance': Color(0xFF7A869A),
-};
-
-/// Read-only. There is no calendar endpoint: like the web, the month is
-/// composed client-side from the dashboard payload, leave requests and notes.
+/// My Calendar: the dashboard calendar at full size, plus an agenda of what is
+/// coming up that month and a week view. Tap any day for the full record
+/// (punches, meal, leave, requests, meetings, notices, deadlines).
 class CalendarScreen extends ConsumerStatefulWidget {
   const CalendarScreen({super.key});
   @override
@@ -30,157 +29,258 @@ class CalendarScreen extends ConsumerStatefulWidget {
 }
 
 class _CalendarScreenState extends ConsumerState<CalendarScreen> {
-  late DateTime _month = () {
-    final n = DateTime.tryParse(tenantToday(ref.session)) ?? DateTime.now();
-    return DateTime(n.year, n.month);
-  }();
-  late Future<Map<String, List<_Ev>>> _future = _load();
+  late Future<_CalData> _future = _load();
+  late DateTime _month = _firstOfMonth(tenantToday(ref.session));
+  late DateTime _weekStart = _sundayOf(DateTime.parse(tenantToday(ref.session)));
+  bool _week = false;
 
-  void _collectHolidays(dynamic node, Map<String, List<_Ev>> out) {
-    if (node is Map) {
-      if (node['date'] != null && node['name'] != null) {
-        out.putIfAbsent(asStr(node['date']).split('T').first, () => []).add(_Ev('holiday', asStr(node['name'])));
-      } else {
-        for (final v in node.values) {
-          _collectHolidays(v, out);
-        }
-      }
-    } else if (node is List) {
-      for (final v in node) {
-        _collectHolidays(v, out);
-      }
-    }
+  static DateTime _firstOfMonth(String ymdStr) {
+    final d = DateTime.parse(ymdStr);
+    return DateTime(d.year, d.month);
   }
 
-  Future<Map<String, List<_Ev>>> _load() async {
-    final out = <String, List<_Ev>>{};
-    void add(String d, _Ev e) => out.putIfAbsent(d.split('T').first.split(' ').first, () => []).add(e);
-    final id = ref.session.employeeId;
+  static DateTime _sundayOf(DateTime d) => DateTime(d.year, d.month, d.day - d.weekday % 7);
 
+  Future<_CalData> _load() async {
+    final id = ref.session.employeeId;
     final dash = asMap(unwrap(await ref.api.get('dashboard/employee-dashboard')));
-    _collectHolidays(asMap(dash['yearly_calendar'])['holidays_by_month'], out);
-    for (final m in asList(dash['meeting_schedules']).map(asMap)) {
-      final st = displayWall(asStr(m['start_time']), ref.session);
-      if (st != null) add(ymd(st), _Ev('meeting', asStr(m['title']), hm(st)));
-    }
-    for (final t in asList(dash['recent_tasks']).map(asMap)) {
-      if (asStr(t['due_date']).isNotEmpty) add(asStr(t['due_date']), _Ev('task', asStr(t['title']), 'Task due'));
-    }
-    for (final p in asList(dash['recent_projects']).map(asMap)) {
-      if (asStr(p['due_date']).isNotEmpty) add(asStr(p['due_date']), _Ev('task', asStr(p['name']), 'Project due'));
-    }
-    asMap(dash['attendance_calendar']).forEach((d, s) => add(d, _Ev('attendance', asStr(s).replaceAll('_', ' '))));
 
     // Secondary sources: a failure here must not blank the calendar.
+    var meetings = <Map<String, dynamic>>[];
+    var leaves = <Map<String, dynamic>>[];
+    var notes = <Map<String, dynamic>>[];
     try {
-      final res = await ref.api.get('employees/$id/leave-requests', query: {'limit': 100, 'page': 1});
-      for (final l in parsePage(res).rows) {
-        final s = DateTime.tryParse(asStr(l['start_date']));
-        final e = DateTime.tryParse(asStr(l['end_date']));
-        if (s == null || e == null || asStr(l['status']) == 'rejected') continue;
-        for (var d = s; !d.isAfter(e) && d.difference(s).inDays < 60; d = d.add(const Duration(days: 1))) {
-          add(ymd(d), _Ev('leave', 'Leave (${asStr(l['status'])})'));
-        }
-      }
+      final d = unwrap(await ref.api.get('meetings', query: {'view': 'employee', 'per_page': 200}));
+      meetings = (d is Map ? asList(d['data']) : asList(d)).map(asMap).toList();
+    } catch (_) {}
+    try {
+      leaves = parsePage(await ref.api.get('employees/$id/leave-requests', query: {'limit': 200, 'page': 1})).rows;
     } catch (_) {}
     try {
       final d = unwrap(await ref.api.get('notes'));
-      for (final n in (d is Map ? asList(d['data']) : asList(d)).map(asMap)) {
-        if (asStr(n['created_at']).isNotEmpty) add(asStr(n['created_at']), _Ev('note', asStr(n['title']).isEmpty ? '(note)' : asStr(n['title'])));
-      }
+      notes = (d is Map ? asList(d['data']) : asList(d)).map(asMap).toList();
     } catch (_) {}
-    return out;
+
+    return _CalData(dash, buildCalendarEvents(dashboard: dash, session: ref.session, meetings: meetings, leaves: leaves, notes: notes));
   }
 
-  void _reload() => setState(() { _future = _load(); });
+  Future<void> _reload() async {
+    setState(() => _future = _load());
+    await _future.catchError((_) => const _CalData({}, {}));
+  }
 
   @override
   Widget build(BuildContext context) {
     return ScreenFrame(
       title: 'My Calendar',
-      child: AsyncBody<Map<String, List<_Ev>>>(
+      child: AsyncBody<_CalData>(
         future: _future,
         onRetry: _reload,
-        builder: (context, events) {
-          final first = DateTime(_month.year, _month.month);
-          final days = DateTime(_month.year, _month.month + 1, 0).day;
-          final lead = (first.weekday + 6) % 7; // Monday first
-          final today = tenantToday(ref.session);
-          return RefreshIndicator(
-            onRefresh: () async => _reload(),
-            child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 120), children: [
-              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                IconButton(onPressed: () => setState(() => _month = DateTime(_month.year, _month.month - 1)), icon: const Icon(Icons.chevron_left_rounded)),
-                Text('${_month.year}-${two(_month.month)}', style: Theme.of(context).textTheme.titleMedium),
-                IconButton(onPressed: () => setState(() => _month = DateTime(_month.year, _month.month + 1)), icon: const Icon(Icons.chevron_right_rounded)),
-              ]),
-              Row(children: [for (final d in const ['M', 'T', 'W', 'T', 'F', 'S', 'S']) Expanded(child: Center(child: Text(d, style: Theme.of(context).textTheme.labelSmall)))]),
-              const SizedBox(height: 6),
-              GlassCard(
-                padding: const EdgeInsets.all(8),
-                child: GridView.builder(
-                  shrinkWrap: true,
-                  padding: EdgeInsets.zero, // else GridView adds the shell bottom-bar inset as a gap
-                  physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 7, childAspectRatio: 0.9),
-                  itemCount: lead + days,
-                  itemBuilder: (c, i) {
-                    if (i < lead) return const SizedBox.shrink();
-                    final day = i - lead + 1;
-                    final key = '${_month.year}-${two(_month.month)}-${two(day)}';
-                    final evs = (events[key] ?? []).where((e) => e.kind != 'attendance').toList();
-                    final kinds = evs.map((e) => e.kind).toSet().take(3);
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: () => _day(context, key, events[key] ?? []),
-                      child: Container(
-                        decoration: key == today ? BoxDecoration(border: Border.all(color: brand, width: 1.5), borderRadius: BorderRadius.circular(10)) : null,
-                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          Text('$day'),
-                          const SizedBox(height: 3),
-                          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                            for (final k in kinds) Container(width: 5, height: 5, margin: const EdgeInsets.symmetric(horizontal: 1), decoration: BoxDecoration(color: _kindColor[k], shape: BoxShape.circle)),
-                          ]),
-                        ]),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 12),
-              Wrap(spacing: 12, children: [
-                for (final e in _kindColor.entries.where((e) => e.key != 'attendance'))
-                  Row(mainAxisSize: MainAxisSize.min, children: [
-                    Container(width: 8, height: 8, decoration: BoxDecoration(color: e.value, shape: BoxShape.circle)),
-                    const SizedBox(width: 4),
-                    Text(e.key, style: Theme.of(context).textTheme.labelSmall),
-                  ]),
-              ]),
-            ]),
-          );
-        },
+        builder: (context, data) => RefreshIndicator(
+          onRefresh: _reload,
+          child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 120), children: [
+            const Text('Punches, leave, meetings, notes and deadlines. Tap any day for the full record.', style: TextStyle(color: kMuted, fontSize: 13, height: 1.3)),
+            const SizedBox(height: 12),
+            _toggle(),
+            const SizedBox(height: 12),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 280),
+              transitionBuilder: (c, a) => FadeTransition(opacity: a, child: c),
+              child: _week ? KeyedSubtree(key: const ValueKey('week'), child: _weekView(data)) : KeyedSubtree(key: const ValueKey('month'), child: _monthView(data)),
+            ),
+          ]),
+        ),
       ),
     );
   }
 
-  void _day(BuildContext context, String key, List<_Ev> evs) {
-    showModalBottomSheet(
-      useRootNavigator: true, // above the shell nav bar, not under it
-      context: context,
-      showDragHandle: true,
-      builder: (_) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(key, style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 8),
-          if (evs.isEmpty) const Text('Nothing on this day'),
-          for (final e in evs)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.circle, size: 12, color: _kindColor[e.kind]),
-              title: Text(e.title),
-              subtitle: e.sub.isEmpty ? null : Text(e.sub),
+  Widget _toggle() {
+    Widget seg(String label, IconData icon, bool value) {
+      final on = _week == value;
+      return Expanded(
+        child: Pressable(
+          onTap: () => setState(() => _week = value),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: BoxDecoration(
+              gradient: on ? const LinearGradient(colors: [Color(0xFF6D5DF6), Color(0xFF9A8BFF)]) : null,
+              borderRadius: BorderRadius.circular(14),
+              boxShadow: on ? [BoxShadow(color: const Color(0xFF6D5DF6).withValues(alpha: 0.3), blurRadius: 10, offset: const Offset(0, 4))] : null,
             ),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(icon, size: 18, color: on ? Colors.white : kMuted),
+              const SizedBox(width: 6),
+              Text(label, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5, color: on ? Colors.white : kMuted)),
+            ]),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.8), border: Border.all(color: kTileBorder), borderRadius: BorderRadius.circular(18)),
+      child: Row(children: [seg('Month', Icons.calendar_view_month_rounded, false), seg('Week', Icons.calendar_view_week_rounded, true)]),
+    );
+  }
+
+  // ----------------------------------------------------------------- month
+
+  Widget _monthView(_CalData data) {
+    final prefix = '${_month.year}-${two(_month.month)}-';
+    final keys = data.events.keys.where((k) => k.startsWith(prefix)).toList()..sort();
+    final today = tenantToday(ref.session);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      MonthCalendarCard(data: data.dash, events: data.events, full: true, onMonthChanged: (m) => setState(() => _month = m)),
+      const SizedBox(height: 18),
+      Row(children: [
+        Expanded(child: Text('${_monthNames[_month.month - 1]} agenda', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: kInk))),
+        Text('${keys.fold<int>(0, (a, k) => a + data.events[k]!.length)} items', style: const TextStyle(color: kMuted, fontWeight: FontWeight.w600, fontSize: 12.5)),
+      ]),
+      const SizedBox(height: 10),
+      if (keys.isEmpty)
+        const GlassPanel(padding: EdgeInsets.symmetric(vertical: 26), child: Center(child: Text('Nothing scheduled this month', style: TextStyle(color: kMuted))))
+      else
+        for (var i = 0; i < keys.length; i++)
+          FadeSlideIn(index: i.clamp(0, 6), child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _agendaDay(keys[i], data.events[keys[i]]!, today))),
+    ]);
+  }
+
+  Widget _agendaDay(String k, List<CalEvent> evs, String today) {
+    final d = DateTime.parse(k);
+    final isToday = k == today;
+    final past = k.compareTo(today) < 0;
+    return Pressable(
+      onTap: () => showDaySheet(context, k, isToday),
+      child: Opacity(
+        opacity: past ? 0.72 : 1,
+        child: GlassPanel(
+          radius: 18,
+          padding: const EdgeInsets.all(12),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              width: 50,
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              decoration: BoxDecoration(
+                gradient: isToday ? const LinearGradient(colors: [Color(0xFF6D5DF6), Color(0xFF9A8BFF)], begin: Alignment.topLeft, end: Alignment.bottomRight) : null,
+                color: isToday ? null : const Color(0xFFF1F2F8),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Column(children: [
+                Text(_weekdayShort[d.weekday % 7].toUpperCase(), style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: isToday ? Colors.white : kMuted)),
+                Text('${d.day}', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, height: 1.1, color: isToday ? Colors.white : kInk)),
+              ]),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(children: [for (final e in evs) _eventRow(e)]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _eventRow(CalEvent e) {
+    final kind = calKinds[e.kind] ?? calKinds['note']!;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(children: [
+        Container(width: 30, height: 30, decoration: BoxDecoration(color: kind.color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(10)), child: Icon(kind.icon, size: 16, color: kind.color)),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(e.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: kInk)),
+            if (e.sub.isNotEmpty) Text(e.sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: kMuted)),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  // ------------------------------------------------------------------ week
+
+  Widget _weekView(_CalData data) {
+    final today = tenantToday(ref.session);
+    final days = [for (var i = 0; i < 7; i++) DateTime(_weekStart.year, _weekStart.month, _weekStart.day + i)];
+    final att = asMap(data.dash['attendance_calendar']);
+    final last = days.last;
+    final range = _weekStart.month == last.month
+        ? '${_weekStart.day} – ${last.day} ${_monthNames[last.month - 1]} ${last.year}'
+        : '${_weekStart.day} ${_monthNames[_weekStart.month - 1].substring(0, 3)} – ${last.day} ${_monthNames[last.month - 1].substring(0, 3)} ${last.year}';
+    final thisWeek = ymd(_sundayOf(DateTime.parse(today))) == ymd(_weekStart);
+
+    Widget nav(IconData icon, int delta) => Pressable(
+          onTap: () => setState(() => _weekStart = DateTime(_weekStart.year, _weekStart.month, _weekStart.day + delta * 7)),
+          child: Container(width: 38, height: 38, decoration: BoxDecoration(color: kTile, border: Border.all(color: kTileBorder), borderRadius: BorderRadius.circular(12)), child: Icon(icon, color: kInk)),
+        );
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      GlassPanel(
+        radius: 18,
+        padding: const EdgeInsets.all(10),
+        child: Row(children: [
+          nav(Icons.chevron_left_rounded, -1),
+          Expanded(
+            child: Column(children: [
+              Text(range, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: kInk)),
+              if (!thisWeek)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Pressable(
+                    onTap: () => setState(() => _weekStart = _sundayOf(DateTime.parse(today))),
+                    child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3), decoration: BoxDecoration(color: const Color(0xFF6D5DF6), borderRadius: BorderRadius.circular(20)), child: const Text('This week', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700))),
+                  ),
+                ),
+            ]),
+          ),
+          nav(Icons.chevron_right_rounded, 1),
+        ]),
+      ),
+      const SizedBox(height: 12),
+      for (var i = 0; i < days.length; i++)
+        FadeSlideIn(index: i, child: Padding(padding: const EdgeInsets.only(bottom: 10), child: _weekDay(days[i], data.events[ymd(days[i])] ?? const [], asStr(att[ymd(days[i])]), today))),
+    ]);
+  }
+
+  Widget _weekDay(DateTime d, List<CalEvent> evs, String status, String today) {
+    final k = ymd(d);
+    final isToday = k == today;
+    final holiday = evs.any((e) => e.kind == 'holiday');
+    // A public holiday is never an absence.
+    final effective = holiday && (status.isEmpty || status == 'absent') ? 'holiday' : status;
+    final (label, color) = dayStatusStyle(effective);
+    final others = evs.where((e) => e.kind != 'holiday').toList();
+    return Pressable(
+      onTap: () => showDaySheet(context, k, isToday),
+      child: GlassPanel(
+        radius: 18,
+        padding: const EdgeInsets.all(12),
+        tint: isToday ? const Color(0xFFEFEBFF) : null,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Container(
+              width: 46,
+              padding: const EdgeInsets.symmetric(vertical: 7),
+              decoration: BoxDecoration(
+                gradient: isToday ? const LinearGradient(colors: [Color(0xFF6D5DF6), Color(0xFF9A8BFF)], begin: Alignment.topLeft, end: Alignment.bottomRight) : null,
+                color: isToday ? null : const Color(0xFFF1F2F8),
+                borderRadius: BorderRadius.circular(13),
+              ),
+              child: Column(children: [
+                Text(_weekdayShort[d.weekday % 7].toUpperCase(), style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: isToday ? Colors.white : kMuted)),
+                Text('${d.day}', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, height: 1.1, color: isToday ? Colors.white : kInk)),
+              ]),
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: Text(isToday ? 'Today' : '${_monthNames[d.month - 1]} ${d.day}', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: kInk))),
+            if (label.isNotEmpty)
+              Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: color.withValues(alpha: 0.13), borderRadius: BorderRadius.circular(20)), child: Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 12))),
+          ]),
+          if (holiday) Padding(padding: const EdgeInsets.only(top: 8), child: _eventRow(evs.firstWhere((e) => e.kind == 'holiday'))),
+          for (final e in others) Padding(padding: const EdgeInsets.only(top: 2), child: _eventRow(e)),
+          if (!holiday && others.isEmpty) const Padding(padding: EdgeInsets.only(top: 8, left: 2), child: Text('Nothing scheduled', style: TextStyle(fontSize: 12.5, color: kMuted))),
         ]),
       ),
     );

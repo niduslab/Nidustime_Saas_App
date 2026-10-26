@@ -56,6 +56,20 @@ String _mins(dynamic v) {
   return m >= 60 ? '${m ~/ 60}h ${(m % 60).toString().padLeft(2, '0')}m' : '${m}m';
 }
 
+/// Opens the full record of one day as a bottom sheet above the floating nav bar.
+Future<void> showDaySheet(BuildContext context, String dateKey, bool isToday) {
+  return showModalBottomSheet<void>(
+    context: context,
+    useRootNavigator: true,
+    isScrollControlled: true,
+    useSafeArea: true,
+    showDragHandle: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+    builder: (_) => DaySheet(dateKey: dateKey, isToday: isToday),
+  );
+}
+
 /// Full record of one day: punches, meal and breaks, leave, requests,
 /// meetings, notices and events, holidays and deadlines. Loaded from
 /// `dashboard/employee-day`.

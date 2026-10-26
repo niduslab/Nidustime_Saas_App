@@ -78,6 +78,17 @@ DateTime? displayWall(String? wall, Session s) {
   return _utcToWall(_wallToUtc(w, s.tenantTimezone), target);
 }
 
+/// A wall clock in [from] re-expressed as the wall clock in [to] (both offset or IANA).
+DateTime? convertWall(String? wall, String from, String to) {
+  final w = _parseWall(wall);
+  if (w == null) return null;
+  if (to.isEmpty || from == to) return w;
+  return _utcToWall(_wallToUtc(w, from), to);
+}
+
+/// "Now" as a wall clock in [zone].
+DateTime nowInZone(String zone) => _utcToWall(DateTime.now().toUtc(), zone.isEmpty ? 'UTC' : zone);
+
 /// Short label for the zone times are shown in.
 String zoneLabel(String zone) => _fixedOffset(zone) != null && !RegExp(r'^(UTC|GMT)', caseSensitive: false).hasMatch(zone) ? 'UTC$zone' : zone;
 

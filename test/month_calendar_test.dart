@@ -112,6 +112,32 @@ void main() {
       await t.pump(const Duration(seconds: 1));
 
       expect(find.text('Attendance Calendar'), findsOneWidget);
+
+      // The dashboard opens on the WEEK view: a 7-day strip, today's card, week counts.
+      expect(find.text('Your week at a glance'), findsOneWidget);
+      expect(find.text('Week'), findsOneWidget);
+      expect(find.text('Month'), findsOneWidget);
+      expect(find.text('Sun'), findsOneWidget); // one weekday header (the strip), not a month grid
+      expect(find.textContaining('· Today'), findsOneWidget);
+      expect(find.text('Back to this week'), findsNothing);
+      await t.tap(find.byWidgetPredicate((w) => w is Icon && w.semanticLabel == 'Next week'));
+      await t.pumpAndSettle();
+      expect(find.text('Back to this week'), findsOneWidget);
+      expect(find.textContaining('· Today'), findsNothing);
+      await t.tap(find.text('Back to this week'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('· Today'), findsOneWidget);
+      // Today's card opens the full day record.
+      await t.tap(find.text('Full day record'));
+      await t.pumpAndSettle();
+      expect(find.byType(DaySheet), findsOneWidget);
+      await t.tapAt(const Offset(10, 10));
+      await t.pumpAndSettle();
+
+      // Switch to the month grid.
+      await t.tap(find.text('Month'));
+      await t.pumpAndSettle();
+      expect(find.text('Your month at a glance'), findsOneWidget);
       expect(find.text('Sun'), findsOneWidget);
       // Tap the holiday: sheet lists its name.
       await t.tap(find.text('10').first);

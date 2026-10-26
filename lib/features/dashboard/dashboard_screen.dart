@@ -205,8 +205,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                           Container(
                             width: 34,
                             height: 34,
-                            decoration: const BoxDecoration(color: kBlue, shape: BoxShape.circle),
-                            child: const Icon(Icons.videocam_rounded, color: Colors.white, size: 19),
+                            decoration: BoxDecoration(color: link.isNotEmpty ? kBlue : kBlue.withValues(alpha: 0.12), shape: BoxShape.circle),
+                            child: Icon(link.isNotEmpty ? Icons.videocam_rounded : Icons.apartment_rounded, color: link.isNotEmpty ? Colors.white : kBlue, size: 19),
                           ),
                           const SizedBox(width: 10),
                           Expanded(child: Text(asStr(m['title']), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: kInk))),
@@ -233,7 +233,9 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                             ),
                           ),
                           const Spacer(),
-                          if (link.isNotEmpty)
+                          if (link.isEmpty)
+                            const Text('offline', style: TextStyle(color: kInk, fontWeight: FontWeight.w600, fontSize: 13.5))
+                          else
                             Pressable(
                               onTap: () async {
                                 final uri = Uri.tryParse(link);

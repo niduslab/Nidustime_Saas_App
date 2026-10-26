@@ -20,8 +20,10 @@ final profileProvider = FutureProvider<Map<String, dynamic>>((ref) async {
 });
 
 /// Absolute URL of the employee photo, or null when none is set.
-String? photoUrl(String baseUrl, Map<String, dynamic> user) {
-  final path = asStr(asMap(user['employeeInfo'])['image_name']);
+String? photoUrl(String baseUrl, Map<String, dynamic> user) => imageUrl(baseUrl, asStr(asMap(user['employeeInfo'])['image_name']));
+
+/// Absolute URL for a stored image path such as `/storage/.../photo.jpg`; null when empty.
+String? imageUrl(String baseUrl, String path) {
   if (path.isEmpty) return null;
   if (path.startsWith('http')) return path;
   final base = baseUrl.replaceAll(RegExp(r'/+$'), '');

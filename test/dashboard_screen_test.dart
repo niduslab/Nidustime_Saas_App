@@ -64,6 +64,21 @@ class _FakeApi extends ApiClient {
             {'title': 'Office closed Friday', 'type': 'notice', 'date': '2026-10-26'},
             {'title': 'Annual dinner', 'type': 'event', 'date': '2026-11-02'},
           ],
+          'attendance_calendar': {
+            for (var d = 1; d <= 25; d++) '2026-10-${d.toString().padLeft(2, '0')}': d % 7 == 0 ? 'absent' : (d % 5 == 0 ? 'late' : (d % 11 == 0 ? 'on_leave' : 'present')),
+          },
+          'computed_schedule_calendar': {
+            '2026-10-26': {'day_status': 'holiday', 'source': 'holiday'},
+          },
+          'yearly_calendar': {
+            'year': 2026,
+            'weekly_off_days': ['Friday', 'Saturday'],
+            'holidays_by_month': {
+              'October': [
+                {'date': '2026-10-26', 'name': 'Victory Day'}
+              ],
+            },
+          },
           'recent_projects': [
             {'name': 'Mobile App', 'progress': 40}
           ],
@@ -132,7 +147,7 @@ void main() {
       // Scroll to the bottom so every lazily built section is laid out.
       await t.drag(find.byType(ListView).first, const Offset(0, -4000));
       await t.pump(const Duration(seconds: 1));
-      for (final s in ['Quick Action', 'Announcements', 'Recent Activities']) {
+      for (final s in ['Quick Action', 'Attendance Calendar', 'Announcements', 'Recent Activities']) {
         expect(find.text(s), findsOneWidget);
       }
       expect(t.takeException(), isNull);

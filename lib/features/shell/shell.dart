@@ -2,15 +2,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/api/json.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/nav/menu.dart';
 import '../../core/theme/glass.dart';
+import '../../core/ui/fx.dart';
+import '../profile/profile.dart';
+
+class _Tab {
+  const _Tab(this.title, this.path, this.icon, this.activeIcon);
+  final String title;
+  final String path;
+  final IconData icon;
+  final IconData activeIcon;
+}
 
 const _tabs = [
-  MenuItem('Home', '/', Icons.dashboard_rounded),
-  MenuItem('Attendance', '/attendance', Icons.fingerprint_rounded),
-  MenuItem('Projects', '/projects', Icons.view_kanban_rounded),
-  MenuItem('Menu', '/menu', Icons.apps_rounded),
+  _Tab('Home', '/', Icons.home_outlined, Icons.home_rounded),
+  _Tab('Attendance', '/attendance', Icons.fingerprint_rounded, Icons.fingerprint_rounded),
+  _Tab('Projects', '/projects', Icons.view_kanban_outlined, Icons.view_kanban_rounded),
+  _Tab('Meetings', '/meetings', Icons.video_call_outlined, Icons.video_call_rounded),
+  _Tab('Menu', '/menu', Icons.apps_outlined, Icons.apps_rounded),
 ];
 
 /// Persistent frame: glass background + floating glass tab bar. Every module
@@ -33,30 +45,16 @@ class AppShell extends StatelessWidget {
         body: SafeArea(top: loc != '/', bottom: false, child: child), // dashboard paints under the status bar
         bottomNavigationBar: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
             child: GlassBar(
-              child: Builder(builder: (ctx) => SizedBox(
-                height: 64,
-                child: Row(children: [
-                  for (var i = 0; i < _tabs.length; i++)
-                    Expanded(
-                      child: Semantics(
-                        button: true,
-                        selected: i == index,
-                        label: _tabs[i].title,
-                        excludeSemantics: true,
-                        child: InkResponse(
-                          // The last tab opens the full menu drawer instead of a page.
-                          onTap: () => _tabs[i].path == '/menu' ? Scaffold.of(ctx).openDrawer() : context.go(_tabs[i].path),
-                          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                            Icon(_tabs[i].icon, color: i == index ? brand : null),
-                            Text(_tabs[i].title, style: TextStyle(fontSize: 11, color: i == index ? brand : null, fontWeight: i == index ? FontWeight.w600 : null)),
-                          ]),
-                        ),
-                      ),
-                    ),
-                ]),
-              )),
+              radius: 36,
+              child: Builder(
+                builder: (ctx) => _NavBar(
+                  index: index,
+                  // The last tab opens the full menu drawer instead of a page.
+                  onTap: (i) => _tabs[i].path == '/menu' ? Scaffold.of(ctx).openDrawer() : context.go(_tabs[i].path),
+                ),
+              ),
             ),
           ),
         ),
@@ -65,73 +63,234 @@ class AppShell extends StatelessWidget {
   }
 }
 
+/// Pill-shaped tab row: the active tab sits on a soft highlighted capsule that
+/// glides to the tapped tab, its icon fills in and its label turns bold.
+class _NavBar extends StatelessWidget {
+  const _NavBar({required this.index, required this.onTap});
+  final int index;
+  final ValueChanged<int> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.of(context).disableAnimations;
+    final dur = still ? Duration.zero : const Duration(milliseconds: 380);
+    return SizedBox(
+      height: 72,
+      child: LayoutBuilder(builder: (context, c) {
+        final w = c.maxWidth / _tabs.length;
+        return Stack(children: [
+          AnimatedPositioned(
+            duration: dur,
+            curve: Curves.easeOutBack,
+            left: index * w + 5,
+            top: 6,
+            bottom: 6,
+            width: w - 10,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(28),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [brand.withValues(alpha: 0.20), brand.withValues(alpha: 0.10)],
+                ),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.75), width: 1.2),
+                boxShadow: [BoxShadow(color: brand.withValues(alpha: 0.18), blurRadius: 14, offset: const Offset(0, 4))],
+              ),
+            ),
+          ),
+          Row(children: [
+            for (var i = 0; i < _tabs.length; i++)
+              Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: i == index,
+                  label: _tabs[i].title,
+                  excludeSemantics: true,
+                  child: Pressable(
+                    onTap: () => onTap(i),
+                    child: SizedBox.expand(
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        AnimatedSwitcher(
+                          duration: still ? Duration.zero : const Duration(milliseconds: 220),
+                          transitionBuilder: (child, a) => ScaleTransition(scale: Tween(begin: 0.7, end: 1.0).animate(a), child: FadeTransition(opacity: a, child: child)),
+                          child: Icon(
+                            i == index ? _tabs[i].activeIcon : _tabs[i].icon,
+                            key: ValueKey(i == index),
+                            size: i == index ? 28 : 26,
+                            color: i == index ? brand : const Color(0xFF0F1633),
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        AnimatedDefaultTextStyle(
+                          duration: dur,
+                          style: TextStyle(
+                            fontFamily: 'Outfit',
+                            fontSize: 11.5,
+                            letterSpacing: 0.1,
+                            color: i == index ? brand : const Color(0xFF0F1633),
+                            fontWeight: i == index ? FontWeight.w800 : FontWeight.w500,
+                          ),
+                          child: FittedBox(fit: BoxFit.scaleDown, child: Text(_tabs[i].title, maxLines: 1)),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+          ]),
+        ]);
+      }),
+    );
+  }
+}
+
+/// Per-group accent so the sidebar reads at a glance instead of a column of identical purple icons.
+const _groupColors = <Color>[
+  Color(0xFF6D5DF6), // Overview
+  Color(0xFF2563EB), // Workspace
+  Color(0xFFF08A24), // Attendance & Time
+  Color(0xFFE5484D), // My Activity
+  Color(0xFF0EA5A5), // My Assets
+  Color(0xFF2E9E5B), // Collaboration
+  Color(0xFF8B5CF6), // Documents & Files
+  Color(0xFF0EA5E9), // Help & Feedback
+];
+
+Color _colorFor(int i) => _groupColors[i % _groupColors.length];
+
 /// Side drawer with every employee menu, grouped like the web sidebar. Opened
-/// from the top-left button on every screen and from the "Menu" tab.
+/// from the "Menu" tab: profile header on top, then the grouped menus.
 class _MenuDrawer extends ConsumerWidget {
   const _MenuDrawer({required this.currentPath});
   final String currentPath;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final name = ref.watch(authProvider).session?.userName ?? '';
+    final session = ref.watch(authProvider).session;
+    final profile = ref.watch(profileProvider).valueOrNull ?? const <String, dynamic>{};
+    final name = asStr(profile['name']).isEmpty ? (session?.userName ?? '') : asStr(profile['name']);
+    final emp = asMap(profile['employeeInfo']);
+    final role = [asStr(asMap(emp['designation'])['title']), asStr(asMap(emp['department'])['name'])].where((e) => e.isNotEmpty).join(' · ');
+
     return Drawer(
       backgroundColor: Colors.white,
-      child: SafeArea(
-        child: Column(children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+      width: 310,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.horizontal(right: Radius.circular(28))),
+      child: Column(children: [
+        // Profile header: tap opens the full profile page.
+        Pressable(
+          onTap: () {
+            Navigator.of(context).pop();
+            context.go('/profile');
+          },
+          child: Container(
+            width: double.infinity,
+            padding: EdgeInsets.fromLTRB(20, MediaQuery.of(context).padding.top + 20, 16, 20),
+            decoration: const BoxDecoration(
+              borderRadius: BorderRadius.only(topRight: Radius.circular(28)),
+              gradient: LinearGradient(colors: [Color(0xFF8B7CFF), Color(0xFFB9B0FF)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+            ),
             child: Row(children: [
-              CircleAvatar(
-                backgroundColor: brand.withValues(alpha: 0.12),
-                child: Text(name.isEmpty ? '?' : name[0].toUpperCase(), style: const TextStyle(color: brand, fontWeight: FontWeight.w800)),
+              const UserAvatar(size: 58),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800, height: 1.15)),
+                  if (role.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Text(role, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w500))),
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.25), borderRadius: BorderRadius.circular(20)),
+                    child: const Text('View profile', style: TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                  ),
+                ]),
               ),
-              const SizedBox(width: 12),
-              Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700))),
+              const Icon(Icons.chevron_right_rounded, color: Colors.white),
             ]),
           ),
-          const Divider(height: 1),
-          Expanded(
-            child: ListView(padding: const EdgeInsets.symmetric(vertical: 8), children: [
-              for (final g in menuTree)
-                g.items.length == 1
-                    ? _item(context, g.items.first)
-                    : Theme(
-                        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                        child: ExpansionTile(
-                          key: PageStorageKey(g.title),
-                          initiallyExpanded: g.items.any((i) => i.path == currentPath),
-                          leading: Icon(g.icon, color: brand),
-                          title: Text(g.title, style: const TextStyle(fontWeight: FontWeight.w700)),
-                          childrenPadding: const EdgeInsets.only(left: 12),
-                          children: [for (final it in g.items) _item(context, it)],
-                        ),
+        ),
+        Expanded(
+          child: ListView(padding: const EdgeInsets.fromLTRB(10, 10, 10, 8), children: [
+            _row(context, icon: Icons.account_circle_rounded, title: 'My Profile', path: '/profile', color: const Color(0xFF6D5DF6), bold: true),
+            const Padding(padding: EdgeInsets.symmetric(vertical: 6, horizontal: 8), child: Divider(height: 1, color: Color(0xFFEDEFF7))),
+            for (var gi = 0; gi < menuTree.length; gi++)
+              menuTree[gi].items.length == 1
+                  ? _row(context, icon: menuTree[gi].items.first.icon, title: menuTree[gi].items.first.title, path: menuTree[gi].items.first.path, color: _colorFor(gi), bold: true)
+                  : Theme(
+                      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                      child: ExpansionTile(
+                        key: PageStorageKey(menuTree[gi].title),
+                        initiallyExpanded: menuTree[gi].items.any((i) => i.path == currentPath),
+                        tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                        leading: _chip(menuTree[gi].icon, _colorFor(gi)),
+                        title: Text(menuTree[gi].title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: Color(0xFF0F1633))),
+                        iconColor: _colorFor(gi),
+                        collapsedIconColor: const Color(0xFF8A91AD),
+                        childrenPadding: const EdgeInsets.only(left: 14, bottom: 4),
+                        children: [for (final it in menuTree[gi].items) _row(context, icon: it.icon, title: it.title, path: it.path, color: _colorFor(gi), small: true)],
                       ),
-            ]),
-          ),
-          const Divider(height: 1),
-          ListTile(
-            leading: const Icon(Icons.logout_rounded),
-            title: const Text('Sign out'),
+                    ),
+          ]),
+        ),
+        const Divider(height: 1, color: Color(0xFFEDEFF7)),
+        Padding(
+          padding: EdgeInsets.fromLTRB(10, 8, 10, MediaQuery.of(context).padding.bottom + 10),
+          child: ListTile(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            leading: _chip(Icons.logout_rounded, const Color(0xFFE5484D)),
+            title: const Text('Sign out', style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFFE5484D))),
             onTap: () => ref.read(authProvider.notifier).signOut(),
           ),
-        ]),
-      ),
+        ),
+      ]),
     );
   }
 
-  Widget _item(BuildContext context, MenuItem it) {
-    final selected = it.path == currentPath;
-    return ListTile(
-      dense: true,
-      selected: selected,
-      selectedTileColor: brand.withValues(alpha: 0.08),
-      selectedColor: brand,
-      leading: Icon(it.icon, size: 22),
-      title: Text(it.title, style: TextStyle(fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
-      onTap: () {
-        Navigator.of(context).pop(); // close drawer
-        context.go(it.path);
-      },
+  /// Soft tinted rounded square holding the icon.
+  Widget _chip(IconData icon, Color c, {double size = 36}) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(color: c.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(size * 0.32)),
+        child: Icon(icon, size: size * 0.55, color: c),
+      );
+
+  Widget _row(BuildContext context, {required IconData icon, required String title, required String path, required Color color, bool bold = false, bool small = false}) {
+    final selected = path == currentPath;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      child: Material(
+        color: selected ? color.withValues(alpha: 0.12) : Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () {
+            Navigator.of(context).pop(); // close drawer
+            context.go(path);
+          },
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: small ? 7 : 8),
+            child: Row(children: [
+              _chip(icon, color, size: small ? 30 : 36),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: small ? 14 : 15,
+                    fontWeight: selected || bold ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? color : const Color(0xFF0F1633),
+                  ),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ),
     );
   }
 }

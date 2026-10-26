@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/theme/glass.dart';
+import '../../core/ui/fx.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -16,7 +18,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _id = TextEditingController();
   final _pw = TextEditingController();
   bool _busy = false;
+  bool _showPw = false;
   String? _error;
+
+  @override
+  void dispose() {
+    _server.dispose();
+    _tenant.dispose();
+    _id.dispose();
+    _pw.dispose();
+    super.dispose();
+  }
 
   Future<void> _submit() async {
     if (_busy) return; // block duplicate submissions
@@ -40,7 +52,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return GlassBackground(
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF9A8BFF), Color(0xFFC9C2FF), Color(0xFFF4F5FC)], stops: [0, 0.38, 0.75]),
+      ),
       child: Scaffold(
         body: SafeArea(
           child: Center(
@@ -48,37 +63,134 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               padding: const EdgeInsets.all(24),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 440),
-                child: GlassCard(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Text('NidusTime', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 4),
-                    const Text('Sign in to your workspace'),
-                    const SizedBox(height: 20),
-                    TextField(controller: _tenant, decoration: const InputDecoration(labelText: 'Company (tenant)'), autocorrect: false),
-                    const SizedBox(height: 12),
-                    TextField(controller: _id, decoration: const InputDecoration(labelText: 'Email or employee code'), autocorrect: false),
-                    const SizedBox(height: 12),
-                    TextField(controller: _pw, decoration: const InputDecoration(labelText: 'Password'), obscureText: true, onSubmitted: (_) => _submit()),
-                    const SizedBox(height: 12),
-                    ExpansionTile(
-                      title: const Text('Server'),
-                      tilePadding: EdgeInsets.zero,
-                      children: [TextField(controller: _server, decoration: const InputDecoration(labelText: 'API base URL'), autocorrect: false)],
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  FadeSlideIn(child: _brand()),
+                  const SizedBox(height: 22),
+                  FadeSlideIn(
+                    index: 1,
+                    child: GlassPanel(
+                      radius: 26,
+                      padding: const EdgeInsets.all(22),
+                      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        TextField(
+                          controller: _tenant,
+                          autocorrect: false,
+                          textInputAction: TextInputAction.next,
+                          decoration: const InputDecoration(labelText: 'Company (tenant)', prefixIcon: Icon(Icons.business_rounded)),
+                        ),
+                        const SizedBox(height: 14),
+                        TextField(
+                          controller: _id,
+                          autocorrect: false,
+                          keyboardType: TextInputType.emailAddress,
+                          textInputAction: TextInputAction.next,
+                          decoration: const InputDecoration(labelText: 'Email or employee code', prefixIcon: Icon(Icons.person_rounded)),
+                        ),
+                        const SizedBox(height: 14),
+                        TextField(
+                          controller: _pw,
+                          obscureText: !_showPw,
+                          enableSuggestions: false,
+                          autocorrect: false,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => _submit(),
+                          decoration: InputDecoration(
+                            labelText: 'Password',
+                            prefixIcon: const Icon(Icons.lock_rounded),
+                            // Live toggle: tap to reveal what you typed, tap again to hide it.
+                            suffixIcon: IconButton(
+                              tooltip: _showPw ? 'Hide password' : 'Show password',
+                              onPressed: () => setState(() => _showPw = !_showPw),
+                              icon: AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 200),
+                                transitionBuilder: (c, a) => RotationTransition(turns: Tween(begin: 0.85, end: 1.0).animate(a), child: FadeTransition(opacity: a, child: c)),
+                                child: Icon(_showPw ? Icons.visibility_rounded : Icons.visibility_off_rounded, key: ValueKey(_showPw), color: _showPw ? brand : const Color(0xFF7A829E)),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Theme(
+                          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                          child: ExpansionTile(
+                            title: const Text('Server', style: TextStyle(fontWeight: FontWeight.w600)),
+                            tilePadding: EdgeInsets.zero,
+                            childrenPadding: const EdgeInsets.only(bottom: 8),
+                            children: [TextField(controller: _server, decoration: const InputDecoration(labelText: 'API base URL', prefixIcon: Icon(Icons.dns_rounded)), autocorrect: false)],
+                          ),
+                        ),
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 250),
+                          curve: Curves.easeOut,
+                          child: _error == null
+                              ? const SizedBox(width: double.infinity)
+                              : Container(
+                                  margin: const EdgeInsets.only(bottom: 12),
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(color: const Color(0xFFFFF1F1), border: Border.all(color: const Color(0xFFF7C9C9)), borderRadius: BorderRadius.circular(12)),
+                                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                    const Icon(Icons.error_rounded, size: 18, color: kRed),
+                                    const SizedBox(width: 8),
+                                    Expanded(child: Text(_error!, style: const TextStyle(color: Color(0xFFB42318), fontSize: 13, height: 1.3))),
+                                  ]),
+                                ),
+                        ),
+                        const SizedBox(height: 6),
+                        FilledButton(
+                          onPressed: _busy ? null : _submit,
+                          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)), textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                          child: _busy ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white)) : const Text('Sign in'),
+                        ),
+                      ]),
                     ),
-                    if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: _busy ? null : _submit,
-                      child: _busy ? const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Sign in'),
-                    ),
-                  ]),
-                ),
+                  ),
+                  const SizedBox(height: 16),
+                  const FadeSlideIn(index: 2, child: Center(child: _SecureBadge())),
+                ]),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  /// Logo badge (the NT mark on a glass disc) with the product name.
+  Widget _brand() {
+    return Column(children: [
+      Container(
+        width: 92,
+        height: 92,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Colors.white,
+          border: Border.all(color: Colors.white.withValues(alpha: 0.9), width: 3),
+          boxShadow: [BoxShadow(color: const Color(0xFF3B3F8F).withValues(alpha: 0.28), blurRadius: 28, offset: const Offset(0, 12))],
+        ),
+        child: SvgPicture.asset('assets/images/nt-logo.svg', fit: BoxFit.contain),
+      ),
+      const SizedBox(height: 16),
+      const Text('NidusTime', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: 0.3)),
+      const SizedBox(height: 2),
+      const Text('Sign in to your workspace', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 14.5, fontWeight: FontWeight.w600)),
+    ]);
+  }
+}
+
+/// Small trust badge under the form.
+class _SecureBadge extends StatelessWidget {
+  const _SecureBadge();
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.85), border: Border.all(color: kTileBorder), borderRadius: BorderRadius.circular(30)),
+      child: const Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(Icons.verified_user_rounded, size: 16, color: kGreen),
+        SizedBox(width: 6),
+        Flexible(child: Text('Secure sign-in · encrypted connection', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: kMuted))),
+      ]),
     );
   }
 }

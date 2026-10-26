@@ -10,6 +10,8 @@ import '../../core/ui/fx.dart';
 import '../../core/ui/kit.dart';
 import '../attendance/punch_card.dart';
 import '../notifications/notifications.dart';
+import 'month_calendar.dart';
+import '../profile/profile.dart';
 
 const _pageBg = Color(0xFFF4F5FC);
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -101,27 +103,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   Widget _header(BuildContext context, String name) {
-    final first = name.trim();
     return Row(children: [
-      Pressable(
-        onTap: () => Scaffold.maybeOf(context)?.openDrawer(),
-        child: Container(
-          width: 54,
-          height: 54,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: const LinearGradient(colors: [Color(0xFF6D5DF6), Color(0xFF9A8BFF)], begin: Alignment.topLeft, end: Alignment.bottomRight),
-            border: Border.all(color: Colors.white, width: 2.5),
-            boxShadow: [BoxShadow(color: const Color(0xFF3B3F8F).withValues(alpha: 0.25), blurRadius: 14, offset: const Offset(0, 5))],
-          ),
-          child: Text(first.isEmpty ? '?' : first[0].toUpperCase(), style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
-        ),
-      ),
+      Pressable(onTap: () => context.go('/profile'), child: const UserAvatar(size: 54)),
       const SizedBox(width: 12),
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Hello $first', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w700, height: 1.15)),
+          Text('Hello ${name.trim()}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w700, height: 1.15)),
           const Text('Welcome back again', style: TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w600)),
         ]),
       ),
@@ -139,6 +126,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       _meetings(context, asList(d['meeting_schedules'])),
       _notices(context, 'Notices', 'No notices right now', asList(d['notices']).map(asMap).where((n) => asStr(n['type']) != 'event').toList(), Icons.campaign_rounded),
       _quickActions(context),
+      MonthCalendarCard(data: d),
       _notices(context, 'Announcements', 'No upcoming events', asList(d['notices']).map(asMap).where((n) => asStr(n['type']) == 'event').toList(), Icons.celebration_rounded),
       _activities(context, d),
     ];

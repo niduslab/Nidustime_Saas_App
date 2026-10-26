@@ -50,3 +50,9 @@ String hm12(DateTime d, {bool seconds = false}) {
   final h = d.hour % 12 == 0 ? 12 : d.hour % 12;
   return '${two(h)}:${two(d.minute)}${seconds ? ':${two(d.second)}' : ''} ${d.hour < 12 ? 'AM' : 'PM'}';
 }
+
+/// A real instant (UTC) shown as wall clock in [zone]; falls back to UTC for unknown zones.
+DateTime instantInZone(DateTime utc, String zone) {
+  final d = tz.TZDateTime.from(utc.toUtc(), zone.isEmpty ? tz.UTC : _loc(zone));
+  return DateTime(d.year, d.month, d.day, d.hour, d.minute, d.second);
+}

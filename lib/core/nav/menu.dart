@@ -56,6 +56,11 @@ const menuTree = <MenuGroup>[
     MenuItem('Official Documents', '/official-documents', Icons.verified_rounded),
     MenuItem('Document Requests', '/document-requests', Icons.description_rounded),
   ]),
+  MenuGroup('Help Center', Icons.help_center_rounded, [
+    MenuItem('Report an Incident', '/incidents', Icons.shield_rounded),
+    MenuItem('Help & Feedback', '/support', Icons.support_agent_rounded),
+    MenuItem('App Guide', '/guide', Icons.auto_stories_rounded),
+  ]),
 ];
 
 List<MenuItem> get allMenuItems => [for (final g in menuTree) ...g.items];

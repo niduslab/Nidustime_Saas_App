@@ -15,10 +15,14 @@ import 'features/attendance/visits_screen.dart';
 import 'features/dashboard/dashboard_screen.dart';
 import 'features/documents/document_requests_screen.dart';
 import 'features/documents/files_screen.dart';
+import 'features/help/guide_screen.dart';
+import 'features/help/incidents_screen.dart';
+import 'features/help/support_screen.dart';
 import 'features/documents/official_documents_screen.dart';
 import 'features/money/expense_claims_screen.dart';
 import 'features/money/payroll_screen.dart';
 import 'features/notifications/notifications.dart';
+import 'features/profile/profile.dart';
 import 'features/performance/best_employees_screen.dart';
 import 'features/requests/leave_screen.dart';
 import 'features/requests/overtime_screen.dart';
@@ -60,6 +64,9 @@ final implemented = <String, Widget Function()>{
   '/visits': () => const VisitsScreen(),
   '/time-wallet': () => const TimeWalletScreen(),
   '/holidays': () => const HolidayScreen(),
+  '/incidents': () => const IncidentsScreen(),
+  '/support': () => const SupportScreen(),
+  '/guide': () => const GuideScreen(),
 };
 
 void main() => runApp(const ProviderScope(child: NidusApp()));
@@ -88,6 +95,7 @@ class _NidusAppState extends ConsumerState<NidusApp> {
         routes: [
           GoRoute(path: '/menu', builder: (_, _) => const MenuScreen()),
           GoRoute(path: '/notifications', builder: (_, _) => const NotificationsScreen()),
+          GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen()),
           for (final it in allMenuItems)
             GoRoute(path: it.path, builder: (_, _) => implemented[it.path]?.call() ?? ModuleStub(title: it.title)),
         ],

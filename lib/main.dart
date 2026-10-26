@@ -37,6 +37,7 @@ import 'features/workspace/notebook_screen.dart';
 import 'features/workspace/notices_screen.dart';
 import 'features/workspace/projects_screen.dart';
 import 'features/time/time_wallet_screen.dart';
+import 'features/visits/visit_provider.dart';
 
 /// Modules with a real screen. Anything absent falls back to [ModuleStub].
 final implemented = <String, Widget Function()>{
@@ -94,7 +95,7 @@ class _NidusAppState extends ConsumerState<NidusApp> {
       GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
       GoRoute(path: '/forgot-password', builder: (_, _) => const ForgotPasswordScreen()),
       ShellRoute(
-        builder: (_, _, child) => LiveNotificationHost(child: AppShell(child: child)),
+        builder: (_, _, child) => LiveNotificationHost(child: VisitTrackerHost(child: AppShell(child: child))),
         routes: [
           GoRoute(path: '/menu', builder: (_, _) => const MenuScreen()),
           GoRoute(path: '/notifications', builder: (_, _) => const NotificationsScreen()),

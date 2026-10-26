@@ -18,6 +18,14 @@
 	<string>Confirm your identity before showing payroll information.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Location is used to verify clock in/out and to record visit routes.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>While a visit is running, your route is recorded in the background so your company has an accurate record of where you went.</string>
+	<key>NSLocationAlwaysUsageDescription</key>
+	<string>While a visit is running, your route is recorded in the background so your company has an accurate record of where you went.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>CFBundleName</key>
 	<string>nidustime_saas_app</string>
 	<key>CFBundlePackageType</key>

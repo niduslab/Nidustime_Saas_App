@@ -223,15 +223,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         boxShadow: [BoxShadow(color: const Color(0xFF3B3F8F).withValues(alpha: 0.14), blurRadius: 18, offset: const Offset(0, 6))],
       ),
       child: Row(children: [
-        Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: const Color(0xFFA5B4FC), width: 2)),
-          clipBehavior: Clip.antiAlias,
-          child: SvgPicture.asset('assets/images/nt-logo-3.svg', fit: BoxFit.cover),
-        ),
-        const SizedBox(width: 10),
-        const Text('NidusTime', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: kInk, letterSpacing: 0.2)),
+        // Same wordmark as the web navbar.
+        SvgPicture.asset('assets/images/nt-wordmark.svg', height: 26, fit: BoxFit.contain, alignment: Alignment.centerLeft),
         const Spacer(),
         const Icon(Icons.verified_user_rounded, size: 18, color: kGreen),
         const SizedBox(width: 4),

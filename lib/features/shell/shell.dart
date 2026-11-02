@@ -38,16 +38,23 @@ class AppShell extends StatelessWidget {
     // Deep pages keep "Menu" highlighted unless they are a tab themselves.
     if (index < 0) index = _tabs.length - 1;
 
-    return GlassBackground(
+    // Pages are opened with go(), so the stack is flat: back from any page other
+    // than the dashboard goes to the dashboard; back on the dashboard exits.
+    return PopScope(
+      canPop: loc == '/' || context.canPop(),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) context.go('/');
+      },
+      child: GlassBackground(
       child: Scaffold(
         extendBody: true,
         drawer: _MenuDrawer(currentPath: loc),
         body: SafeArea(top: loc != '/', bottom: false, child: child), // dashboard paints under the status bar
         bottomNavigationBar: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+            padding: EdgeInsets.zero,
             child: GlassBar(
-              radius: 36,
+              radius: 22,
               child: Builder(
                 builder: (ctx) => _NavBar(
                   index: index,
@@ -58,6 +65,7 @@ class AppShell extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -75,30 +83,9 @@ class _NavBar extends StatelessWidget {
     final still = MediaQuery.of(context).disableAnimations;
     final dur = still ? Duration.zero : const Duration(milliseconds: 380);
     return SizedBox(
-      height: 72,
+      height: 68,
       child: LayoutBuilder(builder: (context, c) {
-        final w = c.maxWidth / _tabs.length;
         return Stack(children: [
-          AnimatedPositioned(
-            duration: dur,
-            curve: Curves.easeOutBack,
-            left: index * w + 5,
-            top: 6,
-            bottom: 6,
-            width: w - 10,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(28),
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [brand.withValues(alpha: 0.20), brand.withValues(alpha: 0.10)],
-                ),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.75), width: 1.2),
-                boxShadow: [BoxShadow(color: brand.withValues(alpha: 0.18), blurRadius: 14, offset: const Offset(0, 4))],
-              ),
-            ),
-          ),
           Row(children: [
             for (var i = 0; i < _tabs.length; i++)
               Expanded(
@@ -111,25 +98,32 @@ class _NavBar extends StatelessWidget {
                     onTap: () => onTap(i),
                     child: SizedBox.expand(
                       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        AnimatedSwitcher(
-                          duration: still ? Duration.zero : const Duration(milliseconds: 220),
-                          transitionBuilder: (child, a) => ScaleTransition(scale: Tween(begin: 0.7, end: 1.0).animate(a), child: FadeTransition(opacity: a, child: child)),
+                        // Material-3 style: soft pill wraps only the icon.
+                        AnimatedContainer(
+                          duration: dur,
+                          curve: Curves.easeOutCubic,
+                          width: 60,
+                          height: 32,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            color: i == index ? brand.withValues(alpha: 0.14) : Colors.transparent,
+                          ),
                           child: Icon(
                             i == index ? _tabs[i].activeIcon : _tabs[i].icon,
-                            key: ValueKey(i == index),
-                            size: i == index ? 28 : 26,
-                            color: i == index ? brand : const Color(0xFF0F1633),
+                            size: 25,
+                            color: i == index ? brand : const Color(0xFF6B7280),
                           ),
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 4),
                         AnimatedDefaultTextStyle(
                           duration: dur,
                           style: TextStyle(
                             fontFamily: 'Outfit',
-                            fontSize: 11.5,
+                            fontSize: 12,
                             letterSpacing: 0.1,
-                            color: i == index ? brand : const Color(0xFF0F1633),
-                            fontWeight: i == index ? FontWeight.w800 : FontWeight.w500,
+                            color: i == index ? const Color(0xFF0F1633) : const Color(0xFF6B7280),
+                            fontWeight: i == index ? FontWeight.w700 : FontWeight.w500,
                           ),
                           child: FittedBox(fit: BoxFit.scaleDown, child: Text(_tabs[i].title, maxLines: 1)),
                         ),

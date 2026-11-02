@@ -14,6 +14,7 @@ import 'month_calendar.dart';
 import 'time_requests_card.dart';
 import 'work_hours_card.dart';
 import '../profile/profile.dart';
+import '../workspace/notebook_screen.dart';
 
 const _pageBg = Color(0xFFF4F5FC);
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -127,6 +128,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       _meetings(context, asList(d['meeting_schedules'])),
       _notices(context, 'Notices', 'No notices right now', asList(d['notices']).map(asMap).where((n) => asStr(n['type']) != 'event').toList(), Icons.campaign_rounded),
       _quickActions(context),
+      _notebook(context, asList(d['recent_notes'])),
       MonthCalendarCard(data: d),
       _notices(context, 'Announcements', 'No upcoming events', asList(d['notices']).map(asMap).where((n) => asStr(n['type']) == 'event').toList(), Icons.celebration_rounded),
       _activities(context, d),
@@ -316,6 +318,53 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
         ],
       ),
+    );
+  }
+
+  Widget _notebook(BuildContext context, List<dynamic> notes) {
+    final rows = notes.map(asMap).take(3).toList();
+    return _card(
+      Row(children: [
+        const Expanded(child: Text('My Notebook', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: kInk))),
+        PopupMenuButton<String>(
+          tooltip: 'Add',
+          offset: const Offset(0, 44),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          color: Colors.white,
+          onSelected: (t) async {
+            if (await openNoteEditor(context, type: t) && mounted) _reload();
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'note', child: Row(children: [Icon(Icons.sticky_note_2_outlined, color: kBlue), SizedBox(width: 10), Text('New note')])),
+            PopupMenuItem(value: 'checklist', child: Row(children: [Icon(Icons.checklist_rounded, color: kBlue), SizedBox(width: 10), Text('New checklist')])),
+          ],
+          child: Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(color: kBlue.withValues(alpha: 0.12), shape: BoxShape.circle),
+            child: const Icon(Icons.add_rounded, color: kBlue),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Pressable(onTap: () => context.go('/notebook'), child: const Icon(Icons.chevron_right_rounded, color: kBlue)),
+      ]),
+      rows.isEmpty
+          ? const _Empty('No notes yet. Tap + to add one')
+          : Column(children: [
+              for (final n in rows)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: InnerTile(
+                    onTap: () => context.go('/notebook'),
+                    child: Row(children: [
+                      Icon(asStr(n['type']) == 'checklist' ? Icons.checklist_rounded : Icons.sticky_note_2_outlined, color: kBlue, size: 24),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text(asStr(n['title']).isEmpty ? '(untitled)' : asStr(n['title']), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700, color: kInk))),
+                      Text(asStr(n['type']) == 'checklist' ? 'Checklist' : 'Note', style: const TextStyle(fontSize: 12.5, color: kMuted, fontWeight: FontWeight.w500)),
+                    ]),
+                  ),
+                ),
+            ]),
     );
   }
 

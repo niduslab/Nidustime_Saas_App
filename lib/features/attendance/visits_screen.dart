@@ -60,7 +60,7 @@ class _VisitsScreenState extends ConsumerState<VisitsScreen> {
       final st = ref.read(visitTrackerProvider);
       final active = asMap(asMap(unwrap(await ref.api.get('employee/$id/visits/active')))['visit']);
       if (active.isNotEmpty && !st.active && st.closing == null) {
-        await tracker.adopt(active, intervalSeconds: _interval, maxPerSync: _maxPerSync);
+        await tracker.adopt({...active, 'started_at': utcOf(active['started_at'], ref.session)?.toIso8601String()}, intervalSeconds: _interval, maxPerSync: _maxPerSync);
       }
       // Put the part of the route the server already has in front of what this phone holds.
       final now = ref.read(visitTrackerProvider);
@@ -70,7 +70,7 @@ class _VisitsScreenState extends ConsumerState<VisitsScreen> {
         final full = asMap(unwrap(await ref.api.get('visits/$sid')));
         tracker.seedTrail([
           for (final r in asList(full['route']).map(asMap))
-            if (r['is_outlier'] != true && utcOf(r['recorded_at']) != null) TrailPoint(asDouble(r['latitude']), asDouble(r['longitude']), utcOf(r['recorded_at'])!, event: r['event'] as String?),
+            if (r['is_outlier'] != true && utcOf(r['recorded_at'], ref.session) != null) TrailPoint(asDouble(r['latitude']), asDouble(r['longitude']), utcOf(r['recorded_at'], ref.session)!, event: r['event'] as String?),
         ]);
       }
     } catch (_) {}
@@ -292,7 +292,7 @@ class _ActiveCard extends ConsumerWidget {
           Expanded(child: StatTile(icon: Icons.pin_drop_rounded, label: 'Points saved', value: '${st.pingCount}', sub: st.lastRecordedAt == null ? null : 'Last ${clock(st.lastRecordedAt!.toUtc(), s)}')),
         ]),
         const SizedBox(height: 12),
-        RouteMap(points: pts, live: true, height: 230, marks: [if (pts.isNotEmpty) RouteMark(pts.first, Icons.play_arrow_rounded, kGreen)]),
+        RouteMap(points: pts, trail: st.trail, fmt: (t) => clock(t, s), live: true, height: 260, marks: [if (pts.isNotEmpty) RouteMark(pts.first, Icons.play_arrow_rounded, kGreen)]),
         const SizedBox(height: 14),
         FilledButton.icon(
           style: FilledButton.styleFrom(backgroundColor: kRed, minimumSize: const Size.fromHeight(50)),
@@ -334,10 +334,11 @@ class _HistoryTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.session;
-    final started = utcOf(v['started_at']);
-    final ended = utcOf(v['ended_at']);
+    final started = utcOf(v['started_at'], s);
+    final ended = utcOf(v['ended_at'], s);
     final id = asInt(v['id']);
-    final mins = v['duration_minutes'];
+    // Old rows saved a wrong 0m; the real length is always end minus start.
+    final mins = started != null && ended != null ? ended.difference(started).inMinutes : v['duration_minutes'];
     return Pressable(
       onTap: id == 0 ? null : () => Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(builder: (_) => VisitDetailScreen(visitId: id, title: asStr(v['purpose'])))),
       child: GlassPanel(

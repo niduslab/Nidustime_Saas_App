@@ -35,6 +35,30 @@ class _FakeApi extends ApiClient {
     if (path.contains('work-arrangement')) return {'data': {'work_mode': 'office'}};
     if (path == 'employee/get-attendance-list') return {'data': {'data': [], 'pagination': {'last_page': 1}}};
     if (path == 'early-leave/mine') return {'data': []};
+    if (path == 'reports/my/analytics') {
+      return {
+        'data': {
+          'attendance': {'present_days': 3, 'late_days': 1, 'absent_days': 0, 'early_departure_days': 1},
+          'daily': [
+            {'date': '2026-10-02', 'category': 'late', 'clock_in': '09:11', 'clock_out': '15:00', 'late_minutes': 41, 'early_leave_minutes': 30, 'actual_minutes': 360, 'flags': ['early_departure']},
+            {'date': '2026-10-03', 'category': 'weekly_off', 'flags': []},
+            {'date': '2026-10-04', 'category': 'future', 'flags': []},
+          ],
+        }
+      };
+    }
+    if (path == 'dashboard/employee-history') {
+      return {
+        'data': {
+          'days': {
+            '2026-10-02': {
+              'punch_requests': [{'type': 'clock_out', 'time': '17:30', 'status': 'pending'}],
+              'meetings': [{'title': 'Sync'}],
+            }
+          }
+        }
+      };
+    }
     return {'data': {}};
   }
 }
@@ -87,10 +111,24 @@ void main() {
       expect(t.takeException(), isNull);
       // History and early-leave tabs must open too.
       await t.tap(find.text('History'));
-      await t.pump(const Duration(milliseconds: 500));
+      for (var i = 0; i < 8; i++) { await t.pump(const Duration(milliseconds: 100)); }
       expect(t.takeException(), isNull);
-      await t.tap(find.text('Early leave'));
-      await t.pump(const Duration(milliseconds: 500));
+      for (var i = 0; i < 10 && find.byType(CircularProgressIndicator).evaluate().isNotEmpty; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.textContaining('Late 41m'), findsOneWidget);
+      expect(find.textContaining('Left 30m early'), findsOneWidget);
+      expect(find.textContaining('Punch req'), findsOneWidget);
+      expect(find.text('1 meeting'), findsOneWidget);
+      expect(find.text('2026-10-04'), findsNothing);
+      await t.tap(find.text('Report'));
+      for (var i = 0; i < 8; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await t.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.text('Attendance'), findsWidgets);
+      expect(find.text('Early leave'), findsWidgets);
       expect(t.takeException(), isNull);
     });
   }

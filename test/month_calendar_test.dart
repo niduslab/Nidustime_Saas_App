@@ -153,7 +153,7 @@ void main() {
       await t.tap(find.text('15').first);
       await t.pumpAndSettle();
       // Full day record: punches, meal, breaks, leave, requests, meetings, events, deadlines.
-      for (final txt in ['Clock In', '09:12', 'Meal Start', 'Meal End', 'Clock Out', 'Late 12 min', 'Sick Leave']) {
+      for (final txt in ['Clock In', '09:12', 'Meal Start', 'Meal End', 'Clock Out', 'Late 12m', 'Sick Leave']) {
         expect(find.textContaining(txt), findsWidgets, reason: txt);
       }
       // The rest of the record is further down the sheet.

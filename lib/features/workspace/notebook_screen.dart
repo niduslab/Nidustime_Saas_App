@@ -1,8 +1,11 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/json.dart';
 import '../../core/theme/glass.dart';
+import '../../core/ui/fx.dart';
 import '../../core/ui/kit.dart';
 
 const _colors = <String, Color>{
@@ -15,6 +18,50 @@ const _colors = <String, Color>{
 };
 
 Color _noteColor(dynamic c) => _colors[asStr(c)] ?? _colors['bg-white']!;
+
+bool _isTrue(dynamic v) => v == true || v == 1 || v == '1';
+
+/// Frosted note surface: tinted gradient + blur + bright rim, so it reads as glass on the white page.
+class _GlassSurface extends StatelessWidget {
+  const _GlassSurface({required this.tint, required this.child, this.padding = const EdgeInsets.all(14), this.onTap});
+  final Color tint;
+  final Widget child;
+  final EdgeInsets padding;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final r = BorderRadius.circular(22);
+    final white = tint == Colors.white || tint.toARGB32() == 0xFFFFFFFF;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: r,
+        boxShadow: [BoxShadow(color: (white ? const Color(0xFF1B2559) : tint).withValues(alpha: white ? 0.08 : 0.45), blurRadius: 22, offset: const Offset(0, 8))],
+      ),
+      child: ClipRRect(
+        borderRadius: r,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: r,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Colors.white.withValues(alpha: 0.92), tint.withValues(alpha: white ? 0.75 : 0.88)],
+              ),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.9), width: 1.2),
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(onTap: onTap, borderRadius: r, child: Padding(padding: padding, child: child)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// Personal notes: scoped to the signed-in user on the server.
 class NotebookScreen extends ConsumerStatefulWidget {
@@ -30,7 +77,7 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
     final d = unwrap(await ref.api.get('notes'));
     final rows = (d is Map ? asList(d['data']) : asList(d)).map(asMap).toList();
     rows.sort((a, b) {
-      final p = (b['pinned'] == true || b['pinned'] == 1 ? 1 : 0) - (a['pinned'] == true || a['pinned'] == 1 ? 1 : 0);
+      final p = (_isTrue(b['pinned']) ? 1 : 0) - (_isTrue(a['pinned']) ? 1 : 0);
       return p != 0 ? p : asStr(b['created_at']).compareTo(asStr(a['created_at']));
     });
     return rows;
@@ -39,7 +86,7 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
   void _reload() => setState(() { _future = _load(); });
 
   Future<void> _edit([Map<String, dynamic>? note]) async {
-    final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => _NoteEditor(note: note)));
+    final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => NoteEditor(note: note)));
     if (changed == true) _reload();
   }
 
@@ -56,38 +103,9 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
           onRefresh: () async => _reload(),
           child: GridView.builder(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 160),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 10, mainAxisSpacing: 10, childAspectRatio: 1),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 0.95),
             itemCount: notes.length,
-            itemBuilder: (c, i) {
-              final n = notes[i];
-              final items = asList(n['tasks']).map(asMap).toList();
-              final pinned = n['pinned'] == true || n['pinned'] == 1;
-              return GestureDetector(
-                onTap: () => _edit(n),
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: _noteColor(n['color']), borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.black12)),
-                  child: DefaultTextStyle(
-                    style: const TextStyle(color: Colors.black87),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [
-                        Expanded(child: Text(asStr(n['title']).isEmpty ? '(untitled)' : asStr(n['title']), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
-                        if (pinned) const Icon(Icons.push_pin_rounded, size: 16),
-                      ]),
-                      const SizedBox(height: 6),
-                      Expanded(
-                        child: asStr(n['type']) == 'checklist'
-                            ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                for (final t in items.take(4))
-                                  Text('${t['completed'] == true ? '☑' : '☐'} ${asStr(t['text'])}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
-                              ])
-                            : Text(asStr(n['content']), maxLines: 6, overflow: TextOverflow.fade, style: const TextStyle(fontSize: 12)),
-                      ),
-                    ]),
-                  ),
-                ),
-              );
-            },
+            itemBuilder: (c, i) => _NoteCard(note: notes[i], onTap: () => _edit(notes[i])),
           ),
         ),
       ),
@@ -95,25 +113,89 @@ class _NotebookScreenState extends ConsumerState<NotebookScreen> {
   }
 }
 
-class _NoteEditor extends ConsumerStatefulWidget {
-  const _NoteEditor({this.note});
-  final Map<String, dynamic>? note;
+class _NoteCard extends StatelessWidget {
+  const _NoteCard({required this.note, required this.onTap});
+  final Map<String, dynamic> note;
+  final VoidCallback onTap;
+
   @override
-  ConsumerState<_NoteEditor> createState() => _NoteEditorState();
+  Widget build(BuildContext context) {
+    final items = asList(note['tasks']).map(asMap).toList();
+    final pinned = _isTrue(note['pinned']);
+    final isList = asStr(note['type']) == 'checklist';
+    final done = items.where((t) => _isTrue(t['completed'])).length;
+    return _GlassSurface(
+      tint: _noteColor(note['color']),
+      onTap: onTap,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text(asStr(note['title']).isEmpty ? '(untitled)' : asStr(note['title']), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: kInk))),
+          if (pinned) const Icon(Icons.push_pin_rounded, size: 16, color: kMuted),
+        ]),
+        const SizedBox(height: 8),
+        Expanded(
+          child: isList
+              ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  for (final t in items.take(4))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 3),
+                      child: Row(children: [
+                        Icon(_isTrue(t['completed']) ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded, size: 14, color: _isTrue(t['completed']) ? kGreen : kMuted),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(asStr(t['text']), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: _isTrue(t['completed']) ? kMuted : kInk, decoration: _isTrue(t['completed']) ? TextDecoration.lineThrough : null)),
+                        ),
+                      ]),
+                    ),
+                ])
+              : Text(asStr(note['content']), maxLines: 6, overflow: TextOverflow.fade, style: const TextStyle(fontSize: 12.5, color: kInk, height: 1.3)),
+        ),
+        if (isList && items.isNotEmpty)
+          Text('$done/${items.length} done', style: const TextStyle(fontSize: 11.5, color: kMuted, fontWeight: FontWeight.w700)),
+      ]),
+    );
+  }
 }
 
-class _NoteEditorState extends ConsumerState<_NoteEditor> {
+class NoteEditor extends ConsumerStatefulWidget {
+  const NoteEditor({super.key, this.note, this.initialType = 'note'});
+  final String initialType;
+  final Map<String, dynamic>? note;
+  @override
+  ConsumerState<NoteEditor> createState() => NoteEditorState();
+}
+
+class NoteEditorState extends ConsumerState<NoteEditor> {
   late final _title = TextEditingController(text: asStr(widget.note?['title']));
   late final _content = TextEditingController(text: asStr(widget.note?['content']));
-  late String _type = asStr(widget.note?['type']) == 'checklist' ? 'checklist' : 'note';
+  late String _type = (widget.note == null ? widget.initialType : asStr(widget.note?['type'])) == 'checklist' ? 'checklist' : 'note';
   late String _color = _colors.containsKey(asStr(widget.note?['color'])) ? asStr(widget.note!['color']) : 'bg-white';
-  late bool _pinned = widget.note?['pinned'] == true || widget.note?['pinned'] == 1;
-  late final List<Map<String, dynamic>> _items = asList(widget.note?['tasks']).map(asMap).toList();
+  late bool _pinned = _isTrue(widget.note?['pinned']);
+  late final List<Map<String, dynamic>> _items = asList(widget.note?['tasks']).map(asMap).map((m) => {...m, 'completed': _isTrue(m['completed'])}).toList();
   final _newItem = TextEditingController();
   bool _busy = false;
 
+  /// Only items the server already has carry a numeric id; new ones are sent without one.
+  List<Map<String, dynamic>> _payloadItems() => [
+        for (final t in _items)
+          {
+            if (t['id'] is int || int.tryParse('${t['id']}') != null) 'id': asInt(t['id']),
+            'text': asStr(t['text']),
+            'completed': _isTrue(t['completed']),
+          },
+      ];
+
+  void _addItem() {
+    final t = _newItem.text.trim();
+    if (t.isEmpty) return;
+    setState(() => _items.add({'id': 'new-${DateTime.now().microsecondsSinceEpoch}', 'text': t, 'completed': false}));
+    _newItem.clear();
+  }
+
   Future<void> _save() async {
     if (_busy) return;
+    // A typed but not yet added item still counts.
+    if (_type == 'checklist' && _newItem.text.trim().isNotEmpty) _addItem();
     if (_title.text.trim().isEmpty && _content.text.trim().isEmpty && _items.isEmpty) {
       toast(context, 'Write something first', error: true);
       return;
@@ -127,13 +209,13 @@ class _NoteEditorState extends ConsumerState<_NoteEditor> {
         'color': _color,
         'pinned': _pinned,
         if (id == null) 'type': _type,
-        if (_type == 'checklist') 'tasks': _items,
+        if (id == null && _type == 'checklist') 'tasks': _payloadItems(),
       };
       if (id == null) {
         await ref.api.post('notes', body: body);
       } else {
         await ref.api.put('notes/$id', body: body);
-        if (_type == 'checklist') await ref.api.request('PATCH', 'note/$id/tasks', body: {'tasks': _items});
+        if (_type == 'checklist') await ref.api.request('PATCH', 'note/$id/tasks', body: {'tasks': _payloadItems(), 'sync': true});
       }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -156,62 +238,134 @@ class _NoteEditorState extends ConsumerState<_NoteEditor> {
 
   @override
   Widget build(BuildContext context) {
+    final tint = _noteColor(_color);
     return GlassBackground(
-      child: Scaffold(
-        appBar: AppBar(title: Text(widget.note == null ? 'New note' : 'Edit note'), actions: [
-          IconButton(icon: Icon(_pinned ? Icons.push_pin_rounded : Icons.push_pin_outlined), onPressed: () => setState(() => _pinned = !_pinned)),
-          if (widget.note != null) IconButton(icon: const Icon(Icons.delete_outline_rounded), onPressed: _delete),
-          TextButton(onPressed: _busy ? null : _save, child: const Text('Save')),
-        ]),
-        body: ListView(padding: const EdgeInsets.all(16), children: [
-          if (widget.note == null)
-            SegmentedButton<String>(
-              segments: const [ButtonSegment(value: 'note', label: Text('Note')), ButtonSegment(value: 'checklist', label: Text('Checklist'))],
-              selected: {_type},
-              onSelectionChanged: (s) => setState(() => _type = s.first),
+      child: Stack(children: [
+        // Soft colour wash behind the glass so the note colour is visible and refracts.
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [tint.withValues(alpha: 0.55), Colors.white.withValues(alpha: 0)]),
             ),
-          const SizedBox(height: 12),
-          TextField(controller: _title, decoration: const InputDecoration(labelText: 'Title')),
-          const SizedBox(height: 12),
-          if (_type == 'note')
-            TextField(controller: _content, minLines: 6, maxLines: 14, decoration: const InputDecoration(labelText: 'Content'))
-          else ...[
-            for (var i = 0; i < _items.length; i++)
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                value: _items[i]['completed'] == true,
-                title: Text(asStr(_items[i]['text'])),
-                secondary: IconButton(icon: const Icon(Icons.close_rounded), onPressed: () => setState(() => _items.removeAt(i))),
-                onChanged: (v) => setState(() => _items[i]['completed'] = v == true),
-              ),
-            Row(children: [
-              Expanded(child: TextField(controller: _newItem, decoration: const InputDecoration(hintText: 'Add item'))),
-              IconButton(
-                icon: const Icon(Icons.add_circle_rounded),
-                onPressed: () {
-                  final t = _newItem.text.trim();
-                  if (t.isEmpty) return;
-                  setState(() => _items.add({'id': DateTime.now().microsecondsSinceEpoch.toString(), 'text': t, 'completed': false}));
-                  _newItem.clear();
-                },
-              ),
-            ]),
-          ],
-          const SizedBox(height: 16),
-          Wrap(spacing: 10, children: [
-            for (final e in _colors.entries)
-              GestureDetector(
-                onTap: () => setState(() => _color = e.key),
-                child: CircleAvatar(
-                  radius: 16,
-                  backgroundColor: e.value,
-                  child: _color == e.key ? const Icon(Icons.check_rounded, size: 18, color: Colors.black87) : null,
-                ),
-              ),
+          ),
+        ),
+        Scaffold(
+          appBar: AppBar(title: Text(widget.note == null ? 'New note' : 'Edit note'), actions: [
+            IconButton(icon: Icon(_pinned ? Icons.push_pin_rounded : Icons.push_pin_outlined), onPressed: () => setState(() => _pinned = !_pinned)),
+            if (widget.note != null) IconButton(icon: const Icon(Icons.delete_outline_rounded), onPressed: _delete),
+            Padding(
+              padding: const EdgeInsets.only(right: 12, left: 4),
+              child: FilledButton(onPressed: _busy ? null : _save, style: FilledButton.styleFrom(visualDensity: VisualDensity.compact), child: _busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('Save')),
+            ),
           ]),
-        ]),
-      ),
+          body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 40), children: [
+            if (widget.note == null) ...[
+              SegmentedButton<String>(
+                segments: const [ButtonSegment(value: 'note', label: Text('Note'), icon: Icon(Icons.notes_rounded)), ButtonSegment(value: 'checklist', label: Text('Checklist'), icon: Icon(Icons.checklist_rounded))],
+                selected: {_type},
+                onSelectionChanged: (s) => setState(() => _type = s.first),
+              ),
+              const SizedBox(height: 14),
+            ],
+            _GlassSurface(
+              tint: tint,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                TextField(
+                  controller: _title,
+                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: kInk),
+                  decoration: const InputDecoration(hintText: 'Title', filled: false, border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none, contentPadding: EdgeInsets.symmetric(vertical: 12)),
+                ),
+                const Divider(height: 1, color: Color(0x1A000000)),
+                if (_type == 'note')
+                  TextField(
+                    controller: _content,
+                    minLines: 8,
+                    maxLines: 16,
+                    decoration: const InputDecoration(hintText: 'Write your note…', filled: false, border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none, contentPadding: EdgeInsets.symmetric(vertical: 12)),
+                  )
+                else ...[
+                  const SizedBox(height: 6),
+                  for (var i = 0; i < _items.length; i++) _itemRow(i),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Row(children: [
+                      const Icon(Icons.add_rounded, color: kMuted),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: _newItem,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => _addItem(),
+                          decoration: const InputDecoration(hintText: 'Add item', filled: false, border: InputBorder.none, enabledBorder: InputBorder.none, focusedBorder: InputBorder.none, isDense: true),
+                        ),
+                      ),
+                      IconButton(icon: const Icon(Icons.add_circle_rounded, color: kBlue), onPressed: _addItem),
+                    ]),
+                  ),
+                ],
+              ]),
+            ),
+            const SizedBox(height: 18),
+            const Text('Colour', style: TextStyle(fontWeight: FontWeight.w700, color: kMuted, fontSize: 12.5)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 12, children: [
+              for (final e in _colors.entries)
+                GestureDetector(
+                  onTap: () => setState(() => _color = e.key),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: e.value,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: _color == e.key ? kBlue : const Color(0xFFD9DDEA), width: _color == e.key ? 2.4 : 1),
+                      boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 8, offset: const Offset(0, 3))],
+                    ),
+                    child: _color == e.key ? const Icon(Icons.check_rounded, size: 18, color: kBlue) : null,
+                  ),
+                ),
+            ]),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  Widget _itemRow(int i) {
+    final done = _isTrue(_items[i]['completed']);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(children: [
+        InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: () => setState(() => _items[i]['completed'] = !done),
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: done ? kGreen : Colors.white.withValues(alpha: 0.7),
+                border: Border.all(color: done ? kGreen : const Color(0xFFB8BDD0), width: 1.6),
+              ),
+              child: done ? const Icon(Icons.check_rounded, size: 16, color: Colors.white) : null,
+            ),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(asStr(_items[i]['text']), style: TextStyle(fontSize: 15.5, color: done ? kMuted : kInk, decoration: done ? TextDecoration.lineThrough : null)),
+        ),
+        IconButton(icon: const Icon(Icons.close_rounded, size: 20, color: kMuted), onPressed: () => setState(() => _items.removeAt(i))),
+      ]),
     );
   }
 }
+
+/// Opens the note editor (new note of [type], or an existing [note]); true when something was saved.
+Future<bool> openNoteEditor(BuildContext context, {String type = 'note', Map<String, dynamic>? note}) async =>
+    await Navigator.of(context, rootNavigator: true).push<bool>(MaterialPageRoute(builder: (_) => NoteEditor(note: note, initialType: type))) == true;

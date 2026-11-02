@@ -4,13 +4,13 @@ import '../../core/auth/auth_state.dart';
 import '../../core/time/tenant_time.dart';
 import '../../core/ui/fx.dart';
 
-/// The server sends visit instants as UTC text without a zone suffix.
-DateTime? utcOf(dynamic v) {
+/// The server stamps visit times as the tenant's wall clock (no zone suffix); this
+/// turns them into the real UTC instant. Text that carries a zone is parsed as-is.
+DateTime? utcOf(dynamic v, Session session) {
   var s = '${v ?? ''}'.trim();
   if (s.length < 16) return null;
-  s = s.replaceFirst(' ', 'T');
-  if (!RegExp(r'(Z|[+-]\d{2}:?\d{2})$').hasMatch(s)) s += 'Z';
-  return DateTime.tryParse(s)?.toUtc();
+  if (RegExp(r'(Z|[+-]\d{2}:?\d{2})$').hasMatch(s)) return DateTime.tryParse(s.replaceFirst(' ', 'T'))?.toUtc();
+  return wallToInstant(s, session.tenantTimezone);
 }
 
 /// A real instant on the clock the employee sees everywhere else in the app.

@@ -86,6 +86,12 @@ DateTime? convertWall(String? wall, String from, String to) {
   return _utcToWall(_wallToUtc(w, from), to);
 }
 
+/// A server wall-clock string stamped in [zone] -> the real UTC instant.
+DateTime? wallToInstant(String? wall, String zone) {
+  final w = _parseWall(wall);
+  return w == null ? null : _wallToUtc(w, zone.isEmpty ? 'UTC' : zone);
+}
+
 /// "Now" as a wall clock in [zone].
 DateTime nowInZone(String zone) => _utcToWall(DateTime.now().toUtc(), zone.isEmpty ? 'UTC' : zone);
 

@@ -338,17 +338,61 @@ class _DaySheetState extends ConsumerState<DaySheet> {
     );
   }
 
+  /// One plain sentence explaining how the day's arrival / departure was judged.
+  String _attendanceNote(Map<String, dynamic> a, int late, int delay, bool withinFlex, String state, String expectedEnd) {
+    if (delay <= 0) return '';
+    final flex = asInt(a['flex_minutes']);
+    final end = expectedEnd.isEmpty ? '' : _clock(expectedEnd);
+    final lead = withinFlex
+        ? 'Arrived ${_mins(delay)} after shift start, within the ${_mins(flex)} flex window. Counted as on time.'
+        : 'Arrived ${_mins(delay)} after shift start (${_mins(late)} past the allowed time). Counted as late.';
+    final tail = switch (state) {
+      'covered' => ' Stayed long enough to make up the time.',
+      'short' => ' Left before making up the time${end.isEmpty ? '' : ' (expected $end)'}.',
+      'pending' => end.isEmpty ? '' : ' Work until $end to make up the time.',
+      _ => '',
+    };
+    return '$lead$tail';
+  }
+
   /// Punch timeline: clock in -> meal start -> meal end -> clock out, then worked time and breaks.
   Widget _attendanceCard(Map<String, dynamic> a) {
     final late = asInt(a['late_minutes']);
     final early = asInt(a['early_leave_minutes']);
+    final delay = asInt(a['arrival_delay_minutes']);
+    final withinFlex = a['within_flex'] == true;
+    final makeup = asMap(a['makeup']);
+    final state = asStr(makeup['state']);
+    final expectedEnd = asStr(makeup['expected_end']).isNotEmpty ? asStr(makeup['expected_end']) : asStr(a['expected_end']);
     final breaks = asList(a['breaks']).map(asMap).toList();
+    final hasIn = asStr(a['clock_in']).isNotEmpty;
+
+    // Arrival: late is judged against the shift's flex / buffer, not the bare start time.
+    final String? inChip = late > 0 ? 'Late ${_mins(late)}' : (withinFlex ? 'Within flex · +${_mins(delay)}' : (hasIn ? 'On time' : null));
+    final Color inColor = late > 0 ? _amber : _green;
+    // Departure: a late or flex arrival has to be made up at the end of the day.
+    String? outChip;
+    Color outColor = _grey;
+    if (state == 'covered') {
+      outChip = 'Time made up';
+      outColor = _green;
+    } else if (state == 'short') {
+      outChip = '${_mins(makeup['short_minutes'])} short';
+      outColor = _amber;
+    } else if (state == 'pending' && expectedEnd.isNotEmpty) {
+      outChip = 'Stay till ${_clock(expectedEnd)}';
+      outColor = _blue;
+    } else if (early > 0) {
+      outChip = 'Left ${_mins(early)} early';
+      outColor = _amber;
+    }
     final steps = <(IconData, String, String, String?, Color?, Color)>[
-      (Icons.login_rounded, 'Clock In', _hm(a['clock_in']), late > 0 ? 'Late $late min' : (asStr(a['clock_in']).isNotEmpty ? 'On time' : null), late > 0 ? _amber : _green, _blue),
+      (Icons.login_rounded, 'Clock In', _hm(a['clock_in']), inChip, inColor, _blue),
       (Icons.restaurant_rounded, 'Meal Start', _hm(a['meal_start']), null, null, _orange),
       (Icons.coffee_rounded, 'Meal End', _hm(a['meal_end']), _mins(a['meal_minutes']).isEmpty ? null : _mins(a['meal_minutes']), _grey, _orange),
-      (Icons.logout_rounded, 'Clock Out', _hm(a['clock_out']), early > 0 ? 'Left $early min early' : null, _amber, _red),
+      (Icons.logout_rounded, 'Clock Out', _hm(a['clock_out']), outChip, outColor, _red),
     ];
+    final note = _attendanceNote(a, late, delay, withinFlex, state, expectedEnd);
     return _card(Icons.fingerprint_rounded, _blue, 'Attendance', [
       for (var i = 0; i < steps.length; i++)
         Padding(
@@ -372,6 +416,7 @@ class _DaySheetState extends ConsumerState<DaySheet> {
             Text(steps[i].$3, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5, color: steps[i].$3 == '—' ? const Color(0xFFB8BDD0) : kInk)),
           ]),
         ),
+      if (note.isNotEmpty) Padding(padding: const EdgeInsets.only(left: 46, top: 2, bottom: 6), child: Text(note, style: const TextStyle(fontSize: 12.5, color: kMuted, height: 1.3))),
       if (asStr(a['early_leave_reason']).isNotEmpty) Padding(padding: const EdgeInsets.only(left: 46, bottom: 4), child: Text('Reason: ${asStr(a['early_leave_reason'])}', style: const TextStyle(fontSize: 12, color: kMuted))),
       if (breaks.isNotEmpty) ...[
         const Divider(height: 18, color: kTileBorder),

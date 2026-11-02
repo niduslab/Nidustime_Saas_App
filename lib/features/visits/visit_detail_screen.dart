@@ -8,6 +8,7 @@ import '../../core/theme/glass.dart';
 import '../../core/ui/fx.dart';
 import '../../core/ui/kit.dart';
 import 'route_map.dart';
+import 'tracking_models.dart';
 import 'visit_widgets.dart';
 
 /// One finished (or running) visit: the route on a map, distance and time, the phone's
@@ -27,12 +28,15 @@ class _VisitDetailScreenState extends ConsumerState<VisitDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.title ?? 'Visit details')),
-      body: AsyncBody<Map<String, dynamic>>(
-        future: _future,
-        onRetry: () => setState(() => _future = _load()),
-        builder: (context, d) => _Body(d),
+    // Pushed above the app shell, so it needs its own backdrop (it was drawing on black).
+    return GlassBackground(
+      child: Scaffold(
+        appBar: AppBar(title: Text(widget.title ?? 'Visit details')),
+        body: AsyncBody<Map<String, dynamic>>(
+          future: _future,
+          onRetry: () => setState(() => _future = _load()),
+          builder: (context, d) => _Body(d),
+        ),
       ),
     );
   }
@@ -49,11 +53,17 @@ class _Body extends ConsumerWidget {
     final route = asList(d['route']).map(asMap).toList();
     final sum = asMap(d['summary']);
     final bat = asMap(sum['battery']);
-    final started = utcOf(v['started_at']);
-    final ended = utcOf(v['ended_at']);
-    final minutes = v['duration_minutes'] != null ? asInt(v['duration_minutes']) : (started != null ? DateTime.now().toUtc().difference(started).inMinutes : 0);
+    final started = utcOf(v['started_at'], s);
+    final ended = utcOf(v['ended_at'], s);
+    final minutes = started == null
+        ? 0
+        : (ended ?? DateTime.now().toUtc()).difference(started).inMinutes.clamp(0, 1 << 30);
     final good = route.where((r) => r['is_outlier'] != true).toList();
     final points = [for (final r in good) LatLng(asDouble(r['latitude']), asDouble(r['longitude']))];
+    final trail = [
+      for (final r in good)
+        if (utcOf(r['recorded_at'], s) != null) TrailPoint(asDouble(r['latitude']), asDouble(r['longitude']), utcOf(r['recorded_at'], s)!),
+    ];
     final events = asList(sum['events']).map(asMap).toList();
     final marks = <RouteMark>[
       if (points.isNotEmpty) RouteMark(points.first, Icons.play_arrow_rounded, kGreen),
@@ -81,7 +91,7 @@ class _Body extends ConsumerWidget {
         ),
       ),
       const SizedBox(height: 12),
-      FadeSlideIn(index: 1, child: RouteMap(points: points, marks: marks, height: 280)),
+      FadeSlideIn(index: 1, child: RouteMap(points: points, marks: marks, trail: trail, fmt: (t) => clock(t, s), height: 340)),
       const SizedBox(height: 12),
       FadeSlideIn(
         index: 2,
@@ -158,7 +168,7 @@ class _EventRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final info = eventInfo(asStr(e['event']));
-    final at = utcOf(e['recorded_at']);
+    final at = utcOf(e['recorded_at'], s);
     final bits = [
       if (e['battery_level'] != null) '${e['battery_level']}%${e['is_charging'] == true ? ' charging' : ''}',
       if (asStr(e['network_type']).isNotEmpty) asStr(e['network_type']) == 'none' ? 'no internet' : asStr(e['network_type']),

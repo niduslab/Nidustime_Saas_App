@@ -5,6 +5,8 @@ import '../../core/api/json.dart';
 import '../../core/theme/glass.dart';
 import '../../core/ui/fx.dart';
 import '../../core/ui/kit.dart';
+import 'project_channels_tab.dart';
+import 'project_files_tab.dart';
 
 const _statuses = ['not_started', 'in_progress', 'on_hold', 'completed'];
 const _priorities = ['low', 'medium', 'high', 'urgent'];
@@ -104,6 +106,7 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
 
   Future<void> _create() async {
     final ok = await showModalBottomSheet<bool>(
+      useRootNavigator: true, // above the shell nav bar, not under it
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -367,8 +370,8 @@ class _ProjectDetailState extends ConsumerState<_ProjectDetail> {
               builder: (c, snap) => _Overview(project: snap.data ?? widget.project, loading: snap.connectionState != ConnectionState.done),
             ),
             _ProjectTasks(projectId: _id),
-            _SimpleList(path: 'projects/$_id/files', title: (r) => asStr(r['name'] ?? r['original_name'] ?? r['file_name']), sub: (r) => _day(r['created_at']), empty: 'No files', icon: Icons.insert_drive_file_outlined),
-            _SimpleList(path: 'projects/$_id/channels', title: (r) => '# ${asStr(r['name'])}', sub: (r) => '${asInt(r['members_count'])} members', empty: 'No channels', icon: Icons.tag_rounded),
+            ProjectFilesTab(projectId: _id),
+            ProjectChannelsTab(projectId: _id),
             _SimpleList(
               path: 'projects/$_id/members',
               title: (r) {
@@ -505,7 +508,8 @@ class _ProjectTasks extends ConsumerStatefulWidget {
 class _ProjectTasksState extends ConsumerState<_ProjectTasks> {
   late Future<List<Map<String, dynamic>>> _future = _load();
   bool _board = false;
-  Future<List<Map<String, dynamic>>> _load() async => _rows(await ref.api.get('tasks', query: {'project_id': widget.projectId, 'per_page': 100}));
+  final Set<int> _expanded = {};
+  Future<List<Map<String, dynamic>>> _load() async => _rows(await ref.api.get('tasks', query: {'project_id': widget.projectId, 'per_page': 500}));
   void _reload() => setState(() { _future = _load(); });
 
   Future<void> _add() async {
@@ -513,6 +517,7 @@ class _ProjectTasksState extends ConsumerState<_ProjectTasks> {
     var prio = 'medium';
     var due = '';
     final ok = await showModalBottomSheet<bool>(
+      useRootNavigator: true, // above the shell nav bar, not under it
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -567,6 +572,66 @@ class _ProjectTasksState extends ConsumerState<_ProjectTasks> {
     if (ok == true) _reload();
   }
 
+  /// Flat API rows -> nested list (tasks, sub-tasks, sub-sub-tasks, ...).
+  /// A task whose parent is not in the loaded set is shown as a root.
+  Widget _taskTree(List<Map<String, dynamic>> tasks) {
+    final ids = {for (final t in tasks) asInt(t['id'])};
+    final kids = <int, List<Map<String, dynamic>>>{};
+    final roots = <Map<String, dynamic>>[];
+    for (final t in tasks) {
+      final p = t['parent_task_id'] == null ? 0 : asInt(t['parent_task_id']);
+      if (p != 0 && ids.contains(p) && p != asInt(t['id'])) {
+        (kids[p] ??= []).add(t);
+      } else {
+        roots.add(t);
+      }
+    }
+    final rows = <Widget>[];
+    void walk(Map<String, dynamic> t, int depth, Set<int> seen) {
+      final id = asInt(t['id']);
+      if (!seen.add(id)) return; // guard against bad cyclic data
+      final children = kids[id] ?? const [];
+      final open = _expanded.contains(id);
+      rows.add(_TaskRow(
+        task: t,
+        depth: depth,
+        childCount: children.length,
+        doneCount: _descDone(id, kids),
+        totalCount: _descTotal(id, kids),
+        expanded: open,
+        onToggle: children.isEmpty ? null : () => setState(() { open ? _expanded.remove(id) : _expanded.add(id); }),
+        onTap: () => _open(t),
+      ));
+      if (open) {
+        for (final c in children) { walk(c, depth + 1, {...seen}); }
+      }
+    }
+    for (final r in roots) { walk(r, 0, {}); }
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: rows);
+  }
+
+  int _descTotal(int id, Map<int, List<Map<String, dynamic>>> kids, [Set<int>? seen]) {
+    seen ??= {id};
+    var n = 0;
+    for (final c in kids[id] ?? const <Map<String, dynamic>>[]) {
+      final cid = asInt(c['id']);
+      if (!seen.add(cid)) continue;
+      n += 1 + _descTotal(cid, kids, seen);
+    }
+    return n;
+  }
+
+  int _descDone(int id, Map<int, List<Map<String, dynamic>>> kids, [Set<int>? seen]) {
+    seen ??= {id};
+    var n = 0;
+    for (final c in kids[id] ?? const <Map<String, dynamic>>[]) {
+      final cid = asInt(c['id']);
+      if (!seen.add(cid)) continue;
+      n += (asStr(c['status']) == 'completed' ? 1 : 0) + _descDone(cid, kids, seen);
+    }
+    return n;
+  }
+
   Future<void> _open(Map<String, dynamic> t) async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => _TaskDetail(task: t)));
     _reload();
@@ -607,7 +672,7 @@ class _ProjectTasksState extends ConsumerState<_ProjectTasks> {
                             Expanded(
                               child: ListView(children: [
                                 for (final t in tasks.where((t) => asStr(t['status']) == s))
-                                  Card(child: ListTile(dense: true, title: Text(asStr(t['title'])), subtitle: Text(asStr(t['due_date']).split('T').first), onTap: () => _open(t))),
+                                  Card(child: ListTile(dense: true, title: Text(asStr(t['title'])), subtitle: Text([if (t['parent_task_id'] != null) '↳ '+asStr(asMap(t['parent_task'])['title']), asStr(t['due_date']).split('T').first].where((e) => e.trim().isNotEmpty).join(' · ')), onTap: () => _open(t))),
                               ]),
                             ),
                           ]),
@@ -615,21 +680,54 @@ class _ProjectTasksState extends ConsumerState<_ProjectTasks> {
                       ),
                     ),
                 ])
-              : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                  itemCount: tasks.length,
-                  itemBuilder: (c, i) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: GlassCard(
-                      padding: const EdgeInsets.all(12),
-                      onTap: () => _open(tasks[i]),
-                      child: Row(children: [Expanded(child: Text(asStr(tasks[i]['title']))), StatusChip(_label(asStr(tasks[i]['status'])))]),
-                    ),
-                  ),
-                ),
+              : _taskTree(tasks),
         ),
       ),
     ]);
+  }
+}
+
+class _TaskRow extends StatelessWidget {
+  const _TaskRow({required this.task, required this.depth, required this.childCount, required this.doneCount, required this.totalCount, required this.expanded, required this.onToggle, required this.onTap});
+  final Map<String, dynamic> task;
+  final int depth, childCount, doneCount, totalCount;
+  final bool expanded;
+  final VoidCallback? onToggle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: EdgeInsets.only(left: depth * 18.0, bottom: 8),
+      child: GlassCard(
+        padding: const EdgeInsets.fromLTRB(4, 8, 12, 8),
+        onTap: onTap,
+        child: Row(children: [
+          SizedBox(
+            width: 32,
+            child: onToggle == null
+                ? (depth > 0 ? Icon(Icons.subdirectory_arrow_right_rounded, size: 16, color: theme.hintColor) : null)
+                : IconButton(
+                    padding: EdgeInsets.zero,
+                    visualDensity: VisualDensity.compact,
+                    tooltip: expanded ? 'Collapse' : 'Show sub-tasks',
+                    icon: Icon(expanded ? Icons.expand_more_rounded : Icons.chevron_right_rounded),
+                    onPressed: onToggle,
+                  ),
+          ),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(asStr(task['title']), style: TextStyle(fontWeight: depth == 0 ? FontWeight.w600 : FontWeight.w500)),
+              if (childCount > 0)
+                Text('$doneCount/$totalCount sub-task${totalCount == 1 ? '' : 's'} done', style: theme.textTheme.bodySmall),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          StatusChip(_label(asStr(task['status']))),
+        ]),
+      ),
+    );
   }
 }
 
@@ -646,6 +744,37 @@ class _TaskDetailState extends ConsumerState<_TaskDetail> {
   final _comment = TextEditingController();
   bool _busy = false;
   int get _id => asInt(widget.task['id']);
+  late Future<List<Map<String, dynamic>>> _subs = _loadSubs();
+
+  Future<List<Map<String, dynamic>>> _loadSubs() async => _rows(await ref.api.get('tasks', query: {'parent_id': _id, 'per_page': 200}));
+
+  Future<void> _addSub() async {
+    final c = TextEditingController();
+    final title = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('New sub-task'),
+        content: TextField(controller: c, autofocus: true, textCapitalization: TextCapitalization.sentences, decoration: const InputDecoration(hintText: 'Sub-task title')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, c.text.trim()), child: const Text('Add')),
+        ],
+      ),
+    );
+    if (title == null || title.isEmpty) return;
+    try {
+      await ref.api.post('tasks', body: {
+        'project_id': widget.task['project_id'],
+        'parent_task_id': _id,
+        'title': title,
+        'priority': asStr(widget.task['priority']).isEmpty ? 'medium' : asStr(widget.task['priority']),
+        'status': 'not_started',
+      });
+      if (mounted) setState(() { _subs = _loadSubs(); });
+    } catch (e) {
+      if (mounted) toast(context, '$e', error: true);
+    }
+  }
 
   Future<List<Map<String, dynamic>>> _loadComments() async => _rows(await ref.api.get('tasks/$_id/comments'));
 
@@ -686,6 +815,8 @@ class _TaskDetailState extends ConsumerState<_TaskDetail> {
         body: ListView(padding: const EdgeInsets.all(16), children: [
           GlassCard(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (t['parent_task_id'] != null && asStr(asMap(t['parent_task'])['title']).isNotEmpty)
+                Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('Sub-task of ${asStr(asMap(t['parent_task'])['title'])}', style: Theme.of(context).textTheme.bodySmall)),
               Text(asStr(t['title']), style: Theme.of(context).textTheme.titleLarge),
               if (asStr(t['description']).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(asStr(t['description']))),
               const SizedBox(height: 8),
@@ -699,6 +830,37 @@ class _TaskDetailState extends ConsumerState<_TaskDetail> {
                 onChanged: _busy ? null : (v) => v == null ? null : _setStatus(v),
               ),
             ]),
+          ),
+          const SizedBox(height: 16),
+          Row(children: [
+            Expanded(child: Text('Sub-tasks', style: Theme.of(context).textTheme.titleMedium)),
+            TextButton.icon(onPressed: _addSub, icon: const Icon(Icons.add_rounded, size: 18), label: const Text('Add')),
+          ]),
+          FutureBuilder<List<Map<String, dynamic>>>(
+            future: _subs,
+            builder: (c, snap) {
+              if (snap.connectionState != ConnectionState.done) return const LinearProgressIndicator();
+              if (snap.hasError) return Text('${snap.error}');
+              final list = snap.data!;
+              if (list.isEmpty) return const Text('No sub-tasks');
+              return Column(children: [
+                for (final st in list)
+                  _TaskRow(
+                    task: st,
+                    depth: 0,
+                    childCount: 0,
+                    doneCount: 0,
+                    totalCount: 0,
+                    expanded: false,
+                    onToggle: null,
+                    // Opens the sub-task's own detail, which lists ITS sub-tasks — any depth.
+                    onTap: () async {
+                      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => _TaskDetail(task: st)));
+                      if (mounted) setState(() { _subs = _loadSubs(); });
+                    },
+                  ),
+              ]);
+            },
           ),
           const SizedBox(height: 16),
           Text('Comments', style: Theme.of(context).textTheme.titleMedium),

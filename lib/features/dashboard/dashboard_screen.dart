@@ -122,12 +122,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   Widget _sections(BuildContext context, Map<String, dynamic> d) {
     final sections = <Widget>[
+      _quickActions(context),
       TimeRequestsCard(data: d),
       WorkHoursCard(week: asMap(d['work_hours_weekly'])),
       _todo(context, asList(d['recent_tasks'])),
       _meetings(context, asList(d['meeting_schedules'])),
       _notices(context, 'Notices', 'No notices right now', asList(d['notices']).map(asMap).where((n) => asStr(n['type']) != 'event').toList(), Icons.campaign_rounded),
-      _quickActions(context),
       _notebook(context, asList(d['recent_notes'])),
       MonthCalendarCard(data: d),
       _notices(context, 'Announcements', 'No upcoming events', asList(d['notices']).map(asMap).where((n) => asStr(n['type']) == 'event').toList(), Icons.celebration_rounded),
@@ -293,11 +293,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   Widget _quickActions(BuildContext context) {
+    // Most-used destinations from the menu; 4 per row, 2 rows.
     const actions = [
-      ('Leave Balance', Icons.account_balance_wallet_outlined, '/time-wallet'),
-      ('Leave Request', Icons.event_available_outlined, '/leave-request'),
-      ('My Attendance', Icons.person_add_alt_outlined, '/attendance'),
-      ('Punch Request', Icons.fingerprint_rounded, '/punch-request'),
+      ('Attendance', Icons.fingerprint_rounded, '/attendance'),
+      ('My Visits', Icons.place_rounded, '/visits'),
+      ('My Calendar', Icons.calendar_month_rounded, '/calendar'),
+      ('Meetings', Icons.video_call_rounded, '/meetings'),
+      ('Notices & Events', Icons.campaign_rounded, '/notices'),
+      ('Time Wallet', Icons.account_balance_wallet_rounded, '/time-wallet'),
+      ('Payroll', Icons.payments_rounded, '/payroll'),
+      ('Projects', Icons.view_kanban_rounded, '/projects'),
     ];
     return _card(
       const SectionHeader('Quick Action'),
@@ -305,15 +310,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         shrinkWrap: true,
         padding: EdgeInsets.zero,
         physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 12, crossAxisSpacing: 12, mainAxisExtent: 112),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 4, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: 82),
         children: [
           for (final a in actions)
             InnerTile(
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.fromLTRB(4, 10, 4, 6),
               onTap: () => context.go(a.$3),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                Icon(a.$2, color: kBlue, size: 28),
-                Text(a.$1, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: kInk)),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Icon(a.$2, color: kBlue, size: 24),
+                const SizedBox(height: 6),
+                Text(a.$1, maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: kInk, height: 1.15)),
               ]),
             ),
         ],

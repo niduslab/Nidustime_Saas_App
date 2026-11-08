@@ -239,32 +239,76 @@ class LiveNotificationHost extends ConsumerWidget {
       if (n == null) return;
       HapticFeedback.mediumImpact();
       final path = notificationRoute(n);
-      ScaffoldMessenger.of(context)
+      final messenger = ScaffoldMessenger.of(context);
+      final tint = _tint(n);
+      final title = asStr(n['title']).isEmpty ? 'New notification' : asStr(n['title']);
+      final message = asStr(n['message']);
+      void open() {
+        messenger.hideCurrentSnackBar();
+        ref.read(notificationsProvider.notifier).markRead(n);
+        GoRouter.of(context).go(path ?? '/notifications');
+      }
+
+      messenger
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(
           behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.fromLTRB(16, 0, 16, 96),
-          duration: const Duration(seconds: 5),
-          backgroundColor: Colors.white,
-          content: Row(children: [
-            Icon(_icon(n), color: _tint(n)),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(asStr(n['title']).isEmpty ? 'New notification' : asStr(n['title']),
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w700)),
-                if (asStr(n['message']).isNotEmpty)
-                  Text(asStr(n['message']), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.black54, fontSize: 13)),
+          margin: const EdgeInsets.fromLTRB(14, 0, 14, 96),
+          duration: const Duration(seconds: 8),
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          padding: EdgeInsets.zero,
+          content: GestureDetector(
+            onTap: open,
+            child: Container(
+              decoration: BoxDecoration(
+                color: const Color(0xFF1B1F3B),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: tint.withValues(alpha: 0.55), width: 1.2),
+                boxShadow: [
+                  BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 28, offset: const Offset(0, 12)),
+                  BoxShadow(color: tint.withValues(alpha: 0.30), blurRadius: 22, spreadRadius: -2),
+                ],
+              ),
+              padding: const EdgeInsets.fromLTRB(14, 14, 8, 14),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(color: tint.withValues(alpha: 0.22), borderRadius: BorderRadius.circular(14)),
+                  child: Icon(_icon(n), color: tint, size: 24),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15.5, height: 1.2)),
+                    if (message.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(message, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFD4D8F0), fontSize: 13, height: 1.3)),
+                    ],
+                    const SizedBox(height: 10),
+                    FilledButton(
+                      onPressed: open,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: tint,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(0, 34),
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                      ),
+                      child: const Text('View'),
+                    ),
+                  ]),
+                ),
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  tooltip: 'Dismiss',
+                  onPressed: messenger.hideCurrentSnackBar,
+                  icon: const Icon(Icons.close_rounded, size: 20, color: Color(0xFF9AA0C8)),
+                ),
               ]),
             ),
-          ]),
-          action: SnackBarAction(
-            label: 'View',
-            textColor: brand,
-            onPressed: () {
-              ref.read(notificationsProvider.notifier).markRead(n);
-              GoRouter.of(context).go(path ?? '/notifications');
-            },
           ),
         ));
     });

@@ -20,6 +20,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _pw = TextEditingController();
   bool _busy = false;
   bool _showPw = false;
+  // Server field stays hidden; tap the logo 5 times to reveal it (support/dev only).
+  bool _showServer = false;
+  int _logoTaps = 0;
 
   /// Company + account from the last successful sign-in: only the password is asked.
   late bool _remembered = ref.read(authProvider).tenant.isNotEmpty && ref.read(authProvider).identifier.isNotEmpty;
@@ -68,9 +71,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 440),
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  FadeSlideIn(child: _navbar()),
-                  const SizedBox(height: 22),
-                  FadeSlideIn(index: 1, child: _brand()),
+                  FadeSlideIn(child: _brand()),
                   const SizedBox(height: 22),
                   FadeSlideIn(
                     index: 2,
@@ -85,7 +86,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             controller: _tenant,
                             autocorrect: false,
                             textInputAction: TextInputAction.next,
-                            decoration: const InputDecoration(labelText: 'Company (tenant)', prefixIcon: Icon(Icons.business_rounded)),
+                            decoration: const InputDecoration(labelText: 'Organization username', prefixIcon: Icon(Icons.business_rounded)),
                           ),
                           const SizedBox(height: 14),
                           TextField(
@@ -127,15 +128,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             child: const Text('Forgot password?', style: TextStyle(fontWeight: FontWeight.w700)),
                           ),
                         ),
-                        Theme(
-                          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                          child: ExpansionTile(
-                            title: const Text('Server', style: TextStyle(fontWeight: FontWeight.w600)),
-                            tilePadding: EdgeInsets.zero,
-                            childrenPadding: const EdgeInsets.only(bottom: 8),
-                            children: [TextField(controller: _server, decoration: const InputDecoration(labelText: 'API base URL', prefixIcon: Icon(Icons.dns_rounded)), autocorrect: false)],
-                          ),
-                        ),
+                        if (_showServer) ...[
+                          TextField(controller: _server, decoration: const InputDecoration(labelText: 'API base URL', prefixIcon: Icon(Icons.dns_rounded)), autocorrect: false),
+                          const SizedBox(height: 12),
+                        ],
                         AnimatedSize(
                           duration: const Duration(milliseconds: 250),
                           curve: Curves.easeOut,
@@ -211,47 +207,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
-  /// The website's navbar brand: the NT mark in its indigo-ringed rounded square
-  /// followed by the product name.
-  Widget _navbar() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.82),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: Colors.white, width: 1.2),
-        boxShadow: [BoxShadow(color: const Color(0xFF3B3F8F).withValues(alpha: 0.14), blurRadius: 18, offset: const Offset(0, 6))],
-      ),
-      child: Row(children: [
-        // Same wordmark as the web navbar.
-        SvgPicture.asset('assets/images/nt-wordmark.svg', height: 26, fit: BoxFit.contain, alignment: Alignment.centerLeft),
-        const Spacer(),
-        const Icon(Icons.verified_user_rounded, size: 18, color: kGreen),
-        const SizedBox(width: 4),
-        const Text('Employee', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: kMuted)),
-      ]),
-    );
-  }
-
-  /// Logo badge (the NT mark on a glass disc) with the product name.
+  /// Large wordmark with the heading.
   Widget _brand() {
     return Column(children: [
-      Container(
-        width: 92,
-        height: 92,
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Colors.white,
-          border: Border.all(color: Colors.white.withValues(alpha: 0.9), width: 3),
-          boxShadow: [BoxShadow(color: const Color(0xFF3B3F8F).withValues(alpha: 0.28), blurRadius: 28, offset: const Offset(0, 12))],
-        ),
-        child: SvgPicture.asset('assets/images/nt-logo.svg', fit: BoxFit.contain),
+      GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          if (++_logoTaps >= 5) setState(() => _showServer = !_showServer);
+          if (_logoTaps >= 5) _logoTaps = 0;
+        },
+        child: SvgPicture.asset('assets/images/nt-wordmark.svg', height: 64, fit: BoxFit.contain),
       ),
-      const SizedBox(height: 16),
+      const SizedBox(height: 26),
       const Text('Sign in to your workspace', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800, height: 1.15)),
       const SizedBox(height: 4),
-      Text(_remembered ? 'Enter your password to continue' : 'Use your company, email and password', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
+      Text(_remembered ? 'Enter your password to continue' : 'Use your organization username, email and password', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
     ]);
   }
 }

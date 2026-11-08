@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'core/auth/auth_state.dart';
 import 'core/nav/menu.dart';
 import 'core/theme/glass.dart';
+import 'core/update/update_gate.dart';
 import 'features/auth/forgot_password_screen.dart';
 import 'features/auth/login_screen.dart';
 import 'features/activity/activity_screens.dart';
@@ -116,9 +117,13 @@ class _NidusAppState extends ConsumerState<NidusApp> {
       darkTheme: buildTheme(Brightness.dark),
       themeMode: ThemeMode.light, // always light until a theme switch is added
       routerConfig: _router,
-      builder: (context, child) => loading
-          ? const GlassBackground(child: Center(child: CircularProgressIndicator()))
-          : child!,
+      builder: (context, child) => UpdateGate(
+        appKey: 'employee',
+        baseUrl: defaultBaseUrl,
+        child: loading
+            ? const GlassBackground(child: Center(child: CircularProgressIndicator()))
+            : child!,
+      ),
     );
   }
 }

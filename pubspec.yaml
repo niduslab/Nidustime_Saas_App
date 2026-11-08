@@ -48,6 +48,7 @@ dependencies:
   local_auth: ^3.0.2
   screen_protector: ^1.5.3
   url_launcher: ^6.3.3
+  package_info_plus: ^10.2.2
   web_socket_channel: ^3.0.3
   web: ^1.1.1
   flutter_svg: ^2.2.4

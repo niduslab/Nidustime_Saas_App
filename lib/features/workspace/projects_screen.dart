@@ -2,21 +2,45 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/json.dart';
+import '../../core/auth/auth_state.dart';
 import '../../core/theme/glass.dart';
+import '../../core/ui/fx.dart';
 import '../../core/ui/kit.dart';
 
 const _statuses = ['not_started', 'in_progress', 'on_hold', 'completed'];
+const _priorities = ['low', 'medium', 'high', 'urgent'];
+// Same fallback the web uses when the tenant has not saved the setting yet.
+const _defaultCreatorRoles = ['Super Admin', 'Admin', 'HR', 'Supervisor'];
 
-String _label(String s) => s.replaceAll('_', ' ');
+String _label(String s) => s.isEmpty ? '' : s.split('_').map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}').join(' ');
+String _day(dynamic v) => asStr(v).split('T').first.split(' ').first;
 
-List<Map<String, dynamic>> _rows(dynamic res) {
-  final d = unwrap(res);
-  return (d is Map ? asList(d['data'] ?? d['projects'] ?? d['tasks']) : asList(d)).map(asMap).toList();
+Color _prioColor(String p) {
+  switch (p) {
+    case 'urgent':
+      return const Color(0xFFE5484D);
+    case 'high':
+      return const Color(0xFFF08A24);
+    case 'medium':
+      return const Color(0xFF2563EB);
+    default:
+      return const Color(0xFF7A869A);
+  }
 }
 
-/// Projects and tasks. Access is membership/ownership based on the server;
-/// Gantt, budget, baselines, CSV and templates are web-only. Project creation
-/// is not offered (web gates it by a tenant role list the app cannot verify).
+List<Map<String, dynamic>> _rows(dynamic res) {
+  var d = unwrap(res);
+  // Paginated payloads are {projects|tasks|data: [...]} or {data: {data: [...]}}.
+  if (d is Map) {
+    final inner = d['projects'] ?? d['tasks'] ?? d['channels'] ?? d['files'] ?? d['members'] ?? d['data'];
+    d = inner is Map ? (inner['data'] ?? const []) : inner;
+  }
+  return asList(d).map(asMap).toList();
+}
+
+/// Projects and tasks, same data rules as the web: "Mine" = projects I created,
+/// "Shared" = projects I was added to. Project creation follows the tenant's
+/// "Who can create projects" setting (Settings > Project & Task Management).
 class ProjectsScreen extends ConsumerStatefulWidget {
   const ProjectsScreen({super.key});
   @override
@@ -24,31 +48,93 @@ class ProjectsScreen extends ConsumerStatefulWidget {
 }
 
 class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
-  int _tab = 0; // 0 my projects, 1 shared, 2 my tasks
+  int _tab = 0; // 0 all, 1 mine, 2 shared, 3 my tasks
   String _q = '';
-  late Future<List<Map<String, dynamic>>> _future = _load();
+  bool _canCreate = false;
+  late Future<List<Map<String, dynamic>>> _projects = _loadProjects();
+  late Future<List<Map<String, dynamic>>> _tasks = _loadTasks();
 
-  Future<List<Map<String, dynamic>>> _load() async {
-    final path = ['my-projects', 'shared-task-projects', 'tasks/my-tasks'][_tab];
-    return _rows(await ref.api.get(path, query: {'per_page': 50}));
+  @override
+  void initState() {
+    super.initState();
+    _loadPermission();
   }
 
-  void _reload() => setState(() { _future = _load(); });
+  Future<void> _loadPermission() async {
+    var allowed = _defaultCreatorRoles;
+    try {
+      final s = asMap(unwrap(await ref.api.get('tenant-settings/show')));
+      final cfg = asMap(s['settings']).isNotEmpty ? asMap(s['settings']) : s;
+      final r = cfg['pm_project_creation_roles'];
+      if (r is List) allowed = r.map((e) => '$e').toList();
+    } catch (_) {/* keep default */}
+    final mine = ref.session.roles;
+    if (mounted) setState(() => _canCreate = mine.any(allowed.contains));
+  }
+
+  Future<List<Map<String, dynamic>>> _loadProjects() async {
+    // Created by me (web "My projects") + added to (web "Shared"), de-duplicated.
+    final created = <Map<String, dynamic>>[];
+    final member = <Map<String, dynamic>>[];
+    try {
+      created.addAll(_rows(await ref.api.get('projects', query: {'per_page': 100})));
+    } catch (_) {}
+    try {
+      member.addAll(_rows(await ref.api.get('my-projects', query: {'per_page': 100})));
+    } catch (_) {
+      if (created.isEmpty) rethrow;
+    }
+    final byId = <int, Map<String, dynamic>>{};
+    for (final p in member) {
+      byId[asInt(p['id'])] = p;
+    }
+    for (final p in created) {
+      byId[asInt(p['id'])] = {...?byId[asInt(p['id'])], ...p, 'is_owner': true};
+    }
+    final list = byId.values.toList();
+    list.sort((a, b) => asStr(b['updated_at'] ?? b['created_at']).compareTo(asStr(a['updated_at'] ?? a['created_at'])));
+    return list;
+  }
+
+  Future<List<Map<String, dynamic>>> _loadTasks() async => _rows(await ref.api.get('tasks/my-tasks', query: {'per_page': 100}));
+
+  void _reload() => setState(() {
+        _projects = _loadProjects();
+        _tasks = _loadTasks();
+      });
+
+  Future<void> _create() async {
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => const _NewProjectSheet(),
+    );
+    if (ok == true) _reload();
+  }
 
   @override
   Widget build(BuildContext context) {
     return ScreenFrame(
       title: 'My Projects',
+      action: _canCreate && _tab != 3
+          ? FloatingActionButton.extended(onPressed: _create, backgroundColor: brand, foregroundColor: Colors.white, icon: const Icon(Icons.add_rounded), label: const Text('New project'))
+          : null,
       child: Column(children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: SegmentedButton<int>(
-            segments: const [ButtonSegment(value: 0, label: Text('Mine')), ButtonSegment(value: 1, label: Text('Shared')), ButtonSegment(value: 2, label: Text('My tasks'))],
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: 0, label: Text('All')),
+              ButtonSegment(value: 1, label: Text('Mine')),
+              ButtonSegment(value: 2, label: Text('Shared')),
+              ButtonSegment(value: 3, label: Text('Tasks')),
+            ],
             selected: {_tab},
-            onSelectionChanged: (s) {
-              _tab = s.first;
-              _reload();
-            },
+            onSelectionChanged: (s) => setState(() => _tab = s.first),
           ),
         ),
         Padding(
@@ -57,19 +143,26 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
         ),
         Expanded(
           child: AsyncBody<List<Map<String, dynamic>>>(
-            future: _future,
+            future: _tab == 3 ? _tasks : _projects,
             onRetry: _reload,
             builder: (context, all) {
-              final rows = all.where((r) => _q.isEmpty || '${r['name']} ${r['title']}'.toLowerCase().contains(_q)).toList();
-              if (rows.isEmpty) return const Center(child: Text('Nothing here yet'));
+              var rows = all;
+              if (_tab == 1) rows = rows.where((r) => r['is_owner'] == true).toList();
+              if (_tab == 2) rows = rows.where((r) => r['is_owner'] != true).toList();
+              rows = rows.where((r) => _q.isEmpty || '${r['name']} ${r['title']} ${r['code']}'.toLowerCase().contains(_q)).toList();
+              if (rows.isEmpty) {
+                return Center(
+                  child: Text(_tab == 3 ? 'No tasks assigned to you' : (_canCreate && _tab != 2 ? 'No projects yet. Tap "New project".' : "You haven't been added to any projects yet.")),
+                );
+              }
               return RefreshIndicator(
                 onRefresh: () async => _reload(),
                 child: ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 160),
                   itemCount: rows.length,
                   itemBuilder: (c, i) => Padding(
                     padding: const EdgeInsets.only(bottom: 10),
-                    child: _tab == 2 ? _taskCard(c, rows[i]) : _projectCard(c, rows[i]),
+                    child: _tab == 3 ? _taskCard(c, rows[i]) : _projectCard(c, rows[i]),
                   ),
                 ),
               );
@@ -83,71 +176,213 @@ class _ProjectsScreenState extends ConsumerState<ProjectsScreen> {
   Widget _projectCard(BuildContext context, Map<String, dynamic> p) {
     final total = asInt(p['tasks_count']);
     final done = asInt(p['completed_tasks_count']);
+    final pct = total > 0 ? done / total : (asDouble(p['progress']) / 100).clamp(0.0, 1.0).toDouble();
+    final members = asList(p['members']).length;
+    final prio = asStr(p['priority']);
+    final status = asStr(p['status']);
     return GlassCard(
-      onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => _ProjectDetail(project: p))),
+      onTap: () async {
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => _ProjectDetail(project: p, canCreateSub: _canCreate)));
+        _reload();
+      },
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Expanded(child: Text(asStr(p['name']), style: const TextStyle(fontWeight: FontWeight.w600))),
-          StatusChip(_label(asStr(p['status']))),
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(color: brand.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
+            child: const Icon(Icons.view_kanban_rounded, color: brand, size: 20),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(asStr(p['name']), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+              if (asStr(p['code']).isNotEmpty) Text(asStr(p['code']), style: const TextStyle(fontSize: 11.5, color: kMuted)),
+            ]),
+          ),
+          StatusChip(_label(status)),
         ]),
-        if (asStr(p['due_date']).isNotEmpty) Text('Due ${asStr(p['due_date']).split('T').first} · ${asStr(p['priority'])}', style: Theme.of(context).textTheme.bodySmall),
-        if (total > 0) ...[
-          const SizedBox(height: 8),
-          LinearProgressIndicator(value: done / total, minHeight: 6, borderRadius: BorderRadius.circular(6)),
-          Text('$done / $total tasks', style: Theme.of(context).textTheme.labelSmall),
-        ],
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(child: LinearProgressIndicator(value: pct, minHeight: 6, borderRadius: BorderRadius.circular(6))),
+          const SizedBox(width: 8),
+          Text('${(pct * 100).round()}%', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: kInk)),
+        ]),
+        const SizedBox(height: 8),
+        Wrap(spacing: 12, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          _meta(Icons.task_alt_rounded, '$done/$total tasks'),
+          if (members > 0) _meta(Icons.group_outlined, '$members members'),
+          if (_day(p['due_date']).isNotEmpty) _meta(Icons.event_rounded, 'Due ${_day(p['due_date'])}'),
+          if (prio.isNotEmpty) _meta(Icons.flag_rounded, _label(prio), color: _prioColor(prio)),
+          if (p['is_owner'] != true) _meta(Icons.share_outlined, asStr(p['my_role']).isEmpty ? 'Shared' : 'Shared · ${_label(asStr(p['my_role']))}'),
+        ]),
       ]),
     );
   }
 
-  Widget _taskCard(BuildContext context, Map<String, dynamic> t) => GlassCard(
-        onTap: () async {
-          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => _TaskDetail(task: t)));
-          _reload();
-        },
-        child: Row(children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(asStr(t['title']), style: const TextStyle(fontWeight: FontWeight.w600)),
-              Text('${asStr(asMap(t['project'])['name'])}${asStr(t['due_date']).isEmpty ? '' : ' · due ${asStr(t['due_date']).split('T').first}'}', style: Theme.of(context).textTheme.bodySmall),
+  Widget _taskCard(BuildContext context, Map<String, dynamic> t) {
+    final prio = asStr(t['priority']);
+    return GlassCard(
+      onTap: () async {
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => _TaskDetail(task: t)));
+        _reload();
+      },
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(asStr(t['title']), style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 3),
+            Wrap(spacing: 10, children: [
+              if (asStr(asMap(t['project'])['name']).isNotEmpty) _meta(Icons.folder_outlined, asStr(asMap(t['project'])['name'])),
+              if (_day(t['due_date']).isNotEmpty) _meta(Icons.event_rounded, 'Due ${_day(t['due_date'])}'),
+              if (prio.isNotEmpty) _meta(Icons.flag_rounded, _label(prio), color: _prioColor(prio)),
             ]),
-          ),
-          StatusChip(_label(asStr(t['status']))),
-        ]),
-      );
+          ]),
+        ),
+        const SizedBox(width: 8),
+        StatusChip(_label(asStr(t['status']))),
+      ]),
+    );
+  }
 }
 
-class _ProjectDetail extends StatelessWidget {
-  const _ProjectDetail({required this.project});
-  final Map<String, dynamic> project;
+Widget _meta(IconData icon, String text, {Color color = kMuted}) => Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(icon, size: 14, color: color),
+      const SizedBox(width: 4),
+      Flexible(child: Text(text, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: color, fontWeight: FontWeight.w600))),
+    ]);
+
+InputDecoration _dec(String label) => InputDecoration(labelText: label, isDense: true);
+
+Future<String?> _pickDate(BuildContext context, String current) async {
+  final init = DateTime.tryParse(current) ?? DateTime.now();
+  final d = await showDatePicker(context: context, initialDate: init, firstDate: DateTime(2020), lastDate: DateTime(2100));
+  if (d == null) return null;
+  return '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+}
+
+class _NewProjectSheet extends ConsumerStatefulWidget {
+  const _NewProjectSheet({this.parentId});
+  final int? parentId;
+  @override
+  ConsumerState<_NewProjectSheet> createState() => _NewProjectSheetState();
+}
+
+class _NewProjectSheetState extends ConsumerState<_NewProjectSheet> {
+  final _name = TextEditingController();
+  final _desc = TextEditingController();
+  String _priority = 'medium';
+  String _start = '';
+  String _due = '';
+  bool _busy = false;
+
+  Future<void> _save() async {
+    if (_name.text.trim().isEmpty) {
+      toast(context, 'Project name is required', error: true);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await ref.api.post('projects', body: {
+        'name': _name.text.trim(),
+        if (_desc.text.trim().isNotEmpty) 'description': _desc.text.trim(),
+        'priority': _priority,
+        'status': 'not_started',
+        if (_start.isNotEmpty) 'start_date': _start,
+        if (_due.isNotEmpty) 'due_date': _due,
+        if (widget.parentId != null) 'parent_project_id': widget.parentId,
+      });
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (e) {
+      if (mounted) toast(context, '$e', error: true);
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 20),
+      child: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(widget.parentId == null ? 'New project' : 'New sub-project', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 14),
+          TextField(controller: _name, decoration: _dec('Name *'), textCapitalization: TextCapitalization.sentences),
+          const SizedBox(height: 12),
+          TextField(controller: _desc, decoration: _dec('Description'), minLines: 2, maxLines: 4, textCapitalization: TextCapitalization.sentences),
+          const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            initialValue: _priority,
+            decoration: _dec('Priority'),
+            items: [for (final p in _priorities) DropdownMenuItem(value: p, child: Text(_label(p)))],
+            onChanged: (v) => setState(() => _priority = v ?? 'medium'),
+          ),
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(child: OutlinedButton.icon(onPressed: () async { final d = await _pickDate(context, _start); if (d != null) setState(() => _start = d); }, icon: const Icon(Icons.event_rounded, size: 16), label: Text(_start.isEmpty ? 'Start date' : _start))),
+            const SizedBox(width: 8),
+            Expanded(child: OutlinedButton.icon(onPressed: () async { final d = await _pickDate(context, _due); if (d != null) setState(() => _due = d); }, icon: const Icon(Icons.event_available_rounded, size: 16), label: Text(_due.isEmpty ? 'Due date' : _due))),
+          ]),
+          const SizedBox(height: 16),
+          FilledButton(onPressed: _busy ? null : _save, child: Text(_busy ? 'Saving…' : 'Create project')),
+        ]),
+      ),
+    );
+  }
+}
+
+class _ProjectDetail extends ConsumerStatefulWidget {
+  const _ProjectDetail({required this.project, required this.canCreateSub});
+  final Map<String, dynamic> project;
+  final bool canCreateSub;
+  @override
+  ConsumerState<_ProjectDetail> createState() => _ProjectDetailState();
+}
+
+class _ProjectDetailState extends ConsumerState<_ProjectDetail> {
+  late Future<Map<String, dynamic>> _full = _load();
+  int get _id => asInt(widget.project['id']);
+
+  Future<Map<String, dynamic>> _load() async {
+    try {
+      final d = asMap(unwrap(await ref.api.get('projects/$_id')));
+      final p = asMap(d['project']).isNotEmpty ? asMap(d['project']) : d;
+      return {...widget.project, ...p};
+    } catch (_) {
+      return widget.project;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = asStr(widget.project['name']);
     return GlassBackground(
       child: DefaultTabController(
-        length: 4,
+        length: 5,
         child: Scaffold(
           appBar: AppBar(
-            title: Text(asStr(project['name'])),
-            bottom: const TabBar(isScrollable: true, tabs: [Tab(text: 'Overview'), Tab(text: 'Tasks'), Tab(text: 'Files'), Tab(text: 'Members')]),
+            title: Text(name),
+            bottom: const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [Tab(text: 'Overview'), Tab(text: 'Tasks'), Tab(text: 'Files'), Tab(text: 'Channels'), Tab(text: 'Members')]),
           ),
           body: TabBarView(children: [
-            ListView(padding: const EdgeInsets.all(16), children: [
-              GlassCard(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  StatusChip(_label(asStr(project['status']))),
-                  const SizedBox(height: 8),
-                  Text(asStr(project['description']).isEmpty ? 'No description' : asStr(project['description'])),
-                  const SizedBox(height: 8),
-                  if (asStr(project['start_date']).isNotEmpty) Text('Start: ${asStr(project['start_date']).split('T').first}'),
-                  if (asStr(project['due_date']).isNotEmpty) Text('Due: ${asStr(project['due_date']).split('T').first}'),
-                  if (asStr(project['priority']).isNotEmpty) Text('Priority: ${asStr(project['priority'])}'),
-                ]),
-              ),
-            ]),
-            _ProjectTasks(projectId: asInt(project['id'])),
-            _SimpleList(path: 'projects/${project['id']}/files', title: (r) => asStr(r['name'] ?? r['original_name']), sub: (r) => asStr(r['created_at']).split('T').first, empty: 'No files'),
-            _SimpleList(path: 'projects/${project['id']}/members', title: (r) => asStr(asMap(r['employee'])['name'] ?? asMap(asMap(r['employee'])['user'])['name'] ?? r['name']), sub: (r) => asStr(r['role']), empty: 'No members'),
+            FutureBuilder<Map<String, dynamic>>(
+              future: _full,
+              builder: (c, snap) => _Overview(project: snap.data ?? widget.project, loading: snap.connectionState != ConnectionState.done),
+            ),
+            _ProjectTasks(projectId: _id),
+            _SimpleList(path: 'projects/$_id/files', title: (r) => asStr(r['name'] ?? r['original_name'] ?? r['file_name']), sub: (r) => _day(r['created_at']), empty: 'No files', icon: Icons.insert_drive_file_outlined),
+            _SimpleList(path: 'projects/$_id/channels', title: (r) => '# ${asStr(r['name'])}', sub: (r) => '${asInt(r['members_count'])} members', empty: 'No channels', icon: Icons.tag_rounded),
+            _SimpleList(
+              path: 'projects/$_id/members',
+              title: (r) {
+                final e = asMap(r['employee']);
+                final n = asStr(asMap(e['user'])['name']);
+                return n.isNotEmpty ? n : asStr(e['name'] ?? r['name']);
+              },
+              sub: (r) => _label(asStr(r['role'])),
+              empty: 'No members',
+              icon: Icons.person_outline_rounded,
+            ),
           ]),
         ),
       ),
@@ -155,8 +390,88 @@ class _ProjectDetail extends StatelessWidget {
   }
 }
 
+class _Overview extends StatelessWidget {
+  const _Overview({required this.project, required this.loading});
+  final Map<String, dynamic> project;
+  final bool loading;
+
+  Widget _stat(String label, String value, IconData icon, Color c) => Expanded(
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+          decoration: BoxDecoration(color: c.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(16)),
+          child: Column(children: [
+            Icon(icon, size: 18, color: c),
+            const SizedBox(height: 4),
+            Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: c)),
+            Text(label, style: const TextStyle(fontSize: 10.5, color: kMuted, fontWeight: FontWeight.w700)),
+          ]),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final tasks = asList(project['tasks']);
+    final total = project['tasks_count'] != null ? asInt(project['tasks_count']) : tasks.length;
+    final done = project['completed_tasks_count'] != null ? asInt(project['completed_tasks_count']) : tasks.where((t) => asStr(asMap(t)['status']) == 'completed').length;
+    final members = asList(project['members']).length;
+    final subs = asList(project['sub_projects'] ?? project['subProjects']).length;
+    final pct = total > 0 ? done / total : (asDouble(project['progress']) / 100).clamp(0.0, 1.0).toDouble();
+    final prio = asStr(project['priority']);
+    final mgr = asStr(asMap(asMap(project['project_manager'] ?? project['projectManager'])['user'])['name']);
+    final creator = asStr(asMap(asMap(project['creator'])['user'])['name']);
+    final desc = asStr(project['description']);
+
+    Widget row(String k, String v) => v.isEmpty
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(width: 96, child: Text(k, style: const TextStyle(color: kMuted, fontSize: 12.5, fontWeight: FontWeight.w600))),
+              Expanded(child: Text(v, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: kInk))),
+            ]),
+          );
+
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 40), children: [
+      if (loading) const Padding(padding: EdgeInsets.only(bottom: 8), child: LinearProgressIndicator(minHeight: 2)),
+      Row(children: [
+        _stat('Total tasks', '$total', Icons.checklist_rounded, const Color(0xFF2563EB)),
+        const SizedBox(width: 8),
+        _stat('Completed', '$done', Icons.check_circle_outline_rounded, const Color(0xFF2E9E5B)),
+        const SizedBox(width: 8),
+        _stat('Sub-projects', '$subs', Icons.account_tree_outlined, const Color(0xFF8B5CF6)),
+        const SizedBox(width: 8),
+        _stat('Members', '$members', Icons.group_outlined, const Color(0xFFF08A24)),
+      ]),
+      const SizedBox(height: 12),
+      GlassCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            StatusChip(_label(asStr(project['status']))),
+            const Spacer(),
+            Text('${(pct * 100).round()}% complete', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+          ]),
+          const SizedBox(height: 10),
+          LinearProgressIndicator(value: pct, minHeight: 8, borderRadius: BorderRadius.circular(8)),
+          const SizedBox(height: 14),
+          Text(desc.isEmpty ? 'No description' : desc, style: const TextStyle(height: 1.4)),
+          const Divider(height: 24),
+          row('Code', asStr(project['code'])),
+          row('Client', asStr(project['client_name'])),
+          row('Priority', _label(prio)),
+          row('Start', _day(project['start_date'])),
+          row('Due', _day(project['due_date'])),
+          row('Manager', mgr),
+          row('Created by', creator),
+          row('Department', asStr(asMap(project['department'])['name'])),
+        ]),
+      ),
+    ]);
+  }
+}
+
 class _SimpleList extends ConsumerStatefulWidget {
-  const _SimpleList({required this.path, required this.title, required this.sub, required this.empty});
+  const _SimpleList({required this.path, required this.title, required this.sub, required this.empty, this.icon = Icons.circle_outlined});
+  final IconData icon;
   final String path, empty;
   final String Function(Map<String, dynamic>) title, sub;
   @override
@@ -177,7 +492,7 @@ class _SimpleListState extends ConsumerState<_SimpleList> {
           itemCount: rows.length,
           itemBuilder: (c, i) => Padding(
             padding: const EdgeInsets.only(bottom: 8),
-            child: GlassCard(padding: const EdgeInsets.all(12), child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Flexible(child: Text(widget.title(rows[i]))), Text(widget.sub(rows[i]), style: Theme.of(c).textTheme.bodySmall)])),
+            child: GlassCard(padding: const EdgeInsets.all(12), child: Row(children: [Icon(widget.icon, size: 18, color: brand), const SizedBox(width: 10), Expanded(child: Text(widget.title(rows[i]), style: const TextStyle(fontWeight: FontWeight.w600))), Text(widget.sub(rows[i]), style: Theme.of(c).textTheme.bodySmall)])),
           ),
         ),
       );
@@ -196,6 +511,65 @@ class _ProjectTasksState extends ConsumerState<_ProjectTasks> {
   Future<List<Map<String, dynamic>>> _load() async => _rows(await ref.api.get('tasks', query: {'project_id': widget.projectId, 'per_page': 100}));
   void _reload() => setState(() { _future = _load(); });
 
+  Future<void> _add() async {
+    final title = TextEditingController();
+    var prio = 'medium';
+    var due = '';
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => Padding(
+          padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(ctx).viewInsets.bottom + 20),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text('New task', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 14),
+            TextField(controller: title, autofocus: true, decoration: _dec('Title *'), textCapitalization: TextCapitalization.sentences),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: prio,
+              decoration: _dec('Priority'),
+              items: [for (final p in _priorities) DropdownMenuItem(value: p, child: Text(_label(p)))],
+              onChanged: (v) => set(() => prio = v ?? 'medium'),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final d = await _pickDate(ctx, due);
+                if (d != null) set(() => due = d);
+              },
+              icon: const Icon(Icons.event_rounded, size: 16),
+              label: Text(due.isEmpty ? 'Due date' : due),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () async {
+                if (title.text.trim().isEmpty) return;
+                try {
+                  await ref.api.post('tasks', body: {
+                    'project_id': widget.projectId,
+                    'title': title.text.trim(),
+                    'priority': prio,
+                    'status': 'not_started',
+                    if (due.isNotEmpty) 'due_date': due,
+                  });
+                  if (ctx.mounted) Navigator.of(ctx).pop(true);
+                } catch (e) {
+                  if (ctx.mounted) toast(ctx, '$e', error: true);
+                }
+              },
+              child: const Text('Create task'),
+            ),
+          ]),
+        ),
+      ),
+    );
+    if (ok == true) _reload();
+  }
+
   Future<void> _open(Map<String, dynamic> t) async {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => _TaskDetail(task: t)));
     _reload();
@@ -206,11 +580,15 @@ class _ProjectTasksState extends ConsumerState<_ProjectTasks> {
     return Column(children: [
       Padding(
         padding: const EdgeInsets.all(12),
-        child: SegmentedButton<bool>(
+        child: Row(children: [
+          Expanded(child: SegmentedButton<bool>(
           segments: const [ButtonSegment(value: false, label: Text('List'), icon: Icon(Icons.list_rounded)), ButtonSegment(value: true, label: Text('Board'), icon: Icon(Icons.view_kanban_rounded))],
           selected: {_board},
           onSelectionChanged: (s) => setState(() => _board = s.first),
-        ),
+        )),
+          const SizedBox(width: 8),
+          FilledButton.icon(onPressed: _add, icon: const Icon(Icons.add_rounded, size: 18), label: const Text('Task')),
+        ]),
       ),
       Expanded(
         child: AsyncBody<List<Map<String, dynamic>>>(

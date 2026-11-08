@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/json.dart';
-import '../../core/auth/auth_state.dart';
 import '../../core/theme/glass.dart';
 import '../../core/ui/fx.dart';
 import '../../core/ui/kit.dart';
@@ -262,8 +261,7 @@ Future<String?> _pickDate(BuildContext context, String current) async {
 }
 
 class _NewProjectSheet extends ConsumerStatefulWidget {
-  const _NewProjectSheet({this.parentId});
-  final int? parentId;
+  const _NewProjectSheet();
   @override
   ConsumerState<_NewProjectSheet> createState() => _NewProjectSheetState();
 }
@@ -290,7 +288,6 @@ class _NewProjectSheetState extends ConsumerState<_NewProjectSheet> {
         'status': 'not_started',
         if (_start.isNotEmpty) 'start_date': _start,
         if (_due.isNotEmpty) 'due_date': _due,
-        if (widget.parentId != null) 'parent_project_id': widget.parentId,
       });
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
@@ -305,7 +302,7 @@ class _NewProjectSheetState extends ConsumerState<_NewProjectSheet> {
       padding: EdgeInsets.fromLTRB(20, 20, 20, MediaQuery.of(context).viewInsets.bottom + 20),
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(widget.parentId == null ? 'New project' : 'New sub-project', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          Text('New project', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
           const SizedBox(height: 14),
           TextField(controller: _name, decoration: _dec('Name *'), textCapitalization: TextCapitalization.sentences),
           const SizedBox(height: 12),
@@ -340,7 +337,7 @@ class _ProjectDetail extends ConsumerStatefulWidget {
 }
 
 class _ProjectDetailState extends ConsumerState<_ProjectDetail> {
-  late Future<Map<String, dynamic>> _full = _load();
+  late final Future<Map<String, dynamic>> _full = _load();
   int get _id => asInt(widget.project['id']);
 
   Future<Map<String, dynamic>> _load() async {

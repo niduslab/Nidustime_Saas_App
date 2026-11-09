@@ -22,10 +22,6 @@ void recordLocation(String loc) {
 /// Back = pop a real pushed route if any, else previous page, else dashboard,
 /// else leave the app (only from the dashboard).
 void navigateBack(BuildContext context) {
-  if (context.canPop()) {
-    context.pop();
-    return;
-  }
   final loc = GoRouterState.of(context).uri.path;
   if (navHistory.isNotEmpty && navHistory.last == loc) navHistory.removeLast();
   if (navHistory.isNotEmpty) {

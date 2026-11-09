@@ -28,12 +28,20 @@ const _tabs = [
 
 /// Persistent frame: glass background + floating glass tab bar. Every module
 /// opens inside it so navigation state stays consistent.
-class AppShell extends StatelessWidget {
+class AppShell extends StatefulWidget {
   const AppShell({super.key, required this.child});
   final Widget child;
 
   @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
+
+  @override
   Widget build(BuildContext context) {
+    final child = widget.child;
     final loc = GoRouterState.of(context).uri.path;
     var index = _tabs.indexWhere((t) => t.path == loc);
     // Deep pages keep "Menu" highlighted unless they are a tab themselves.
@@ -43,12 +51,19 @@ class AppShell extends StatelessWidget {
     // than the dashboard goes to the dashboard; back on the dashboard exits.
     recordLocation(loc);
     return PopScope(
-      canPop: context.canPop(),
+      canPop: false, // always handled by navigateBack (router canPop was unreliable and let the OS close the app)
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) navigateBack(context);
+        if (didPop) return;
+        // canPop:false stops the drawer's own back handling, so close it here first.
+        if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
+          _scaffoldKey.currentState!.closeDrawer();
+          return;
+        }
+        navigateBack(context);
       },
       child: GlassBackground(
       child: Scaffold(
+        key: _scaffoldKey,
         extendBody: true,
         drawer: _MenuDrawer(currentPath: loc),
         body: SafeArea(top: loc != '/', bottom: false, child: child), // dashboard paints under the status bar

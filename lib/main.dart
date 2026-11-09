@@ -1,3 +1,5 @@
+import 'core/reminders/note_reminders.dart';
+import './core/ui/loader.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -41,6 +43,14 @@ import 'features/time/time_wallet_screen.dart';
 import 'features/visits/visit_provider.dart';
 
 /// Modules with a real screen. Anything absent falls back to [ModuleStub].
+/// Bottom-tab pages; keep in sync with `_tabs` in features/shell/shell.dart.
+const _tabPaths = ['/', '/attendance', '/projects', '/meetings'];
+
+GoRoute _menuRoute(String path) {
+  final title = allMenuItems.firstWhere((m) => m.path == path).title;
+  return GoRoute(path: path, builder: (_, _) => implemented[path]?.call() ?? ModuleStub(title: title));
+}
+
 final implemented = <String, Widget Function()>{
   '/': () => const DashboardScreen(),
   '/best-employees': () => const BestEmployeesScreen(),
@@ -72,7 +82,11 @@ final implemented = <String, Widget Function()>{
   '/guide': () => const GuideScreen(),
 };
 
-void main() => runApp(const ProviderScope(child: NidusApp()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await NoteReminders.init();
+  runApp(const ProviderScope(child: NidusApp()));
+}
 
 class NidusApp extends ConsumerStatefulWidget {
   const NidusApp({super.key});
@@ -82,6 +96,7 @@ class NidusApp extends ConsumerStatefulWidget {
 
 class _NidusAppState extends ConsumerState<NidusApp> {
   late final GoRouter _router = GoRouter(
+    navigatorKey: rootNavKey,
     refreshListenable: _AuthListenable(ref),
     redirect: (context, state) {
       final auth = ref.read(authProvider);
@@ -95,14 +110,20 @@ class _NidusAppState extends ConsumerState<NidusApp> {
     routes: [
       GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
       GoRoute(path: '/forgot-password', builder: (_, _) => const ForgotPasswordScreen()),
-      ShellRoute(
-        builder: (_, _, child) => LiveNotificationHost(child: VisitTrackerHost(child: AppShell(child: child))),
-        routes: [
-          GoRoute(path: '/menu', builder: (_, _) => const MenuScreen()),
-          GoRoute(path: '/notifications', builder: (_, _) => const NotificationsScreen()),
-          GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen()),
-          for (final it in allMenuItems)
-            GoRoute(path: it.path, builder: (_, _) => implemented[it.path]?.call() ?? ModuleStub(title: it.title)),
+      // Each bottom tab is its own branch kept alive in an IndexedStack, so
+      // switching tabs (and coming back to the dashboard) never reloads them.
+      // All other pages share the last branch.
+      StatefulShellRoute.indexedStack(
+        builder: (_, _, shell) => LiveNotificationHost(child: VisitTrackerHost(child: AppShell(child: shell))),
+        branches: [
+          for (final p in _tabPaths) StatefulShellBranch(routes: [_menuRoute(p)]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/menu', builder: (_, _) => const MenuScreen()),
+            GoRoute(path: '/notifications', builder: (_, _) => const NotificationsScreen()),
+            GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen()),
+            for (final it in allMenuItems)
+              if (!_tabPaths.contains(it.path)) _menuRoute(it.path),
+          ]),
         ],
       ),
     ],
@@ -121,7 +142,7 @@ class _NidusAppState extends ConsumerState<NidusApp> {
         appKey: 'employee',
         baseUrl: defaultBaseUrl,
         child: loading
-            ? const GlassBackground(child: Center(child: CircularProgressIndicator()))
+            ? const GlassBackground(child: Center(child: AppLoader()))
             : child!,
       ),
     );

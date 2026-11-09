@@ -1,3 +1,4 @@
+import 'loader.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,6 +6,7 @@ import '../api/api_client.dart';
 import '../api/json.dart';
 import '../auth/auth_state.dart';
 import '../nav/back.dart';
+import 'liquid.dart';
 import '../theme/glass.dart';
 import 'save_file.dart';
 import '../time/tenant_time.dart';
@@ -24,21 +26,28 @@ void toast(BuildContext context, String msg, {bool error = false}) {
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
       behavior: SnackBarBehavior.floating,
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 108),
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       padding: EdgeInsets.zero,
       backgroundColor: Colors.transparent,
       elevation: 0,
       duration: Duration(seconds: error ? 6 : 3),
-      content: Container(
+      content: LiquidSurface(
+        shader: true,
+        radius: 22,
+        tint: accent,
+        strength: 0.22,
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border(left: BorderSide(color: accent, width: 5)),
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 24, offset: const Offset(0, 8))],
-        ),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(error ? Icons.error_rounded : Icons.check_circle_rounded, color: accent, size: 22),
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: accent.withValues(alpha: 0.16),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.95)),
+            ),
+            child: Icon(error ? Icons.error_rounded : Icons.check_circle_rounded, color: accent, size: 20),
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -274,7 +283,7 @@ class _RequestListState extends ConsumerState<RequestList> {
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 160),
                         itemCount: _rows.length + (_busy ? 1 : 0),
                         itemBuilder: (c, i) => i >= _rows.length
-                            ? const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()))
+                            ? const Padding(padding: EdgeInsets.all(16), child: Center(child: AppLoader()))
                             : Padding(padding: const EdgeInsets.only(bottom: 10), child: widget.itemBuilder(c, _rows[i], _reload)),
                       ),
           ),
@@ -385,12 +394,25 @@ class TimeField extends StatelessWidget {
 Future<bool> confirm(BuildContext context, String message, {String action = 'Confirm'}) async {
   final r = await showDialog<bool>(
     context: context,
-    builder: (c) => AlertDialog(
-      content: Text(message),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Back')),
-        FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(action)),
-      ],
+    barrierColor: const Color(0x66101533),
+    builder: (c) => Dialog(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 28),
+      child: LiquidSurface(
+        shader: true,
+        radius: 28,
+        padding: const EdgeInsets.fromLTRB(22, 22, 16, 12),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(message, style: const TextStyle(color: Color(0xFF0F1633), fontSize: 15.5, height: 1.35, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 14),
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Back')),
+            const SizedBox(width: 6),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(action)),
+          ]),
+        ]),
+      ),
     ),
   );
   return r ?? false;

@@ -1,3 +1,4 @@
+import '../../core/ui/loader.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -108,7 +109,7 @@ class _DaySheetState extends ConsumerState<DaySheet> {
               _header(d, data),
               Flexible(
                 child: snap.connectionState != ConnectionState.done
-                    ? const Padding(padding: EdgeInsets.symmetric(vertical: 48), child: Center(child: CircularProgressIndicator()))
+                    ? const Padding(padding: EdgeInsets.symmetric(vertical: 48), child: Center(child: AppLoader()))
                     : snap.hasError
                         ? Padding(
                             padding: const EdgeInsets.all(24),

@@ -1,3 +1,4 @@
+import '../../core/ui/loader.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -104,7 +105,7 @@ class _NoticesScreenState extends ConsumerState<NoticesScreen> {
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
                         itemCount: shown.length + (_busy ? 1 : 0),
                         itemBuilder: (c, i) {
-                          if (i >= shown.length) return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
+                          if (i >= shown.length) return const Padding(padding: EdgeInsets.all(16), child: Center(child: AppLoader()));
                           final n = shown[i];
                           final atts = asList(n['attachments']);
                           return Padding(

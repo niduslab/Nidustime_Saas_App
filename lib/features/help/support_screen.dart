@@ -1,3 +1,4 @@
+import '../../core/ui/loader.dart';
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -222,7 +223,7 @@ class _SupportScreenState extends ConsumerState<SupportScreen> {
             future: _future,
             builder: (context, snap) {
               if (snap.connectionState != ConnectionState.done) {
-                return const Padding(padding: EdgeInsets.symmetric(vertical: 40), child: Center(child: CircularProgressIndicator()));
+                return const Padding(padding: EdgeInsets.symmetric(vertical: 40), child: Center(child: AppLoader()));
               }
               if (snap.hasError) {
                 return GlassPanelRetry(message: '${snap.error}', onRetry: _reload);
@@ -427,7 +428,7 @@ class _TicketScreenState extends ConsumerState<_TicketScreen> {
         body: FutureBuilder<Map<String, dynamic>>(
           future: _future,
           builder: (context, snap) {
-            if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
+            if (snap.connectionState != ConnectionState.done) return const Center(child: AppLoader());
             if (snap.hasError) return Center(child: GlassPanelRetry(message: '${snap.error}', onRetry: _reload));
             final t = snap.data!;
             final status = asStr(t['status']);

@@ -59,6 +59,8 @@ dependencies:
   http: ^1.6.0
   shared_preferences: ^2.5.6
   device_info_plus: ^13.3.0
+  flutter_local_notifications: ^22.3.3
+  speech_to_text: ^7.4.0
 
 dev_dependencies:
   flutter_test:

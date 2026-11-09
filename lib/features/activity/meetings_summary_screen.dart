@@ -1,3 +1,4 @@
+import '../../core/ui/loader.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:screen_protector/screen_protector.dart';
@@ -109,7 +110,7 @@ class _MeetingsBodyState extends ConsumerState<_MeetingsBody> {
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
                       itemCount: _rows.length + (_busy ? 1 : 0),
                       itemBuilder: (c, i) {
-                        if (i >= _rows.length) return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
+                        if (i >= _rows.length) return const Padding(padding: EdgeInsets.all(16), child: Center(child: AppLoader()));
                         final m = _rows[i];
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 10),

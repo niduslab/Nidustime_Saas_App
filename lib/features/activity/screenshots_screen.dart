@@ -1,3 +1,4 @@
+import '../../core/ui/loader.dart';
 import 'dart:async';
 import 'dart:typed_data';
 
@@ -130,7 +131,7 @@ class _ShotsBodyState extends ConsumerState<_ShotsBody> {
                           itemBuilder: (c, i) => _Thumb(shot: e.value[i], load: (id) => _image(id, thumb: true), onOpen: () => _open(e.value[i])),
                         ),
                       ],
-                      if (_busy) const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator())),
+                      if (_busy) const Padding(padding: EdgeInsets.all(16), child: Center(child: AppLoader())),
                     ]),
                   ),
       ),
@@ -197,7 +198,7 @@ class _Viewer extends StatelessWidget {
             future: load(asInt(shot['id'])),
             builder: (c, snap) {
               if (snap.hasError) return Center(child: Text('${snap.error}'));
-              if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+              if (!snap.hasData) return const Center(child: AppLoader());
               return InteractiveViewer(child: Image.memory(snap.data!));
             },
           ),

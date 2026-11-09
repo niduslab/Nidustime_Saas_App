@@ -1,3 +1,4 @@
+import '../../core/ui/loader.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -10,7 +11,9 @@ import '../../core/api/json.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/realtime/reverb_socket.dart';
 import '../../core/theme/glass.dart';
+import '../../core/ui/fx.dart' show kInk;
 import '../../core/ui/kit.dart';
+import '../../core/ui/liquid.dart';
 import '../profile/profile.dart';
 
 /// Flattens both shapes into one map: the REST list returns `formatted_data`
@@ -253,38 +256,37 @@ class LiveNotificationHost extends ConsumerWidget {
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(
           behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.fromLTRB(14, 0, 14, 96),
+          margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
           duration: const Duration(seconds: 8),
           backgroundColor: Colors.transparent,
           elevation: 0,
           padding: EdgeInsets.zero,
           content: GestureDetector(
             onTap: open,
-            child: Container(
-              decoration: BoxDecoration(
-                color: const Color(0xFF1B1F3B),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: tint.withValues(alpha: 0.55), width: 1.2),
-                boxShadow: [
-                  BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 28, offset: const Offset(0, 12)),
-                  BoxShadow(color: tint.withValues(alpha: 0.30), blurRadius: 22, spreadRadius: -2),
-                ],
-              ),
+            child: LiquidSurface(
+              shader: true,
+              radius: 26,
+              tint: tint,
+              strength: 0.22,
               padding: const EdgeInsets.fromLTRB(14, 14, 8, 14),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Container(
                   width: 44,
                   height: 44,
-                  decoration: BoxDecoration(color: tint.withValues(alpha: 0.22), borderRadius: BorderRadius.circular(14)),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(15),
+                    color: tint.withValues(alpha: 0.18),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.9), width: 1),
+                  ),
                   child: Icon(_icon(n), color: tint, size: 24),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15.5, height: 1.2)),
+                    Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: kInk, fontWeight: FontWeight.w800, fontSize: 15.5, height: 1.2)),
                     if (message.isNotEmpty) ...[
                       const SizedBox(height: 4),
-                      Text(message, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFD4D8F0), fontSize: 13, height: 1.3)),
+                      Text(message, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFF3A4260), fontSize: 13, height: 1.3)),
                     ],
                     const SizedBox(height: 10),
                     FilledButton(
@@ -305,7 +307,7 @@ class LiveNotificationHost extends ConsumerWidget {
                   visualDensity: VisualDensity.compact,
                   tooltip: 'Dismiss',
                   onPressed: messenger.hideCurrentSnackBar,
-                  icon: const Icon(Icons.close_rounded, size: 20, color: Color(0xFF9AA0C8)),
+                  icon: const Icon(Icons.close_rounded, size: 20, color: Color(0xFF5A6384)),
                 ),
               ]),
             ),
@@ -392,15 +394,16 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     });
     final rows = _unreadOnly ? _rows.where((r) => r['read_at'] == null).toList() : _rows;
 
-    return ScreenFrame(
+    return LiquidBackdrop(
+      child: ScreenFrame(
       title: 'Notifications',
       child: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
           child: Row(children: [
-            ChoiceChip(label: const Text('All'), selected: !_unreadOnly, onSelected: (_) => setState(() => _unreadOnly = false)),
+            _chip('All', !_unreadOnly, () => setState(() => _unreadOnly = false)),
             const SizedBox(width: 8),
-            ChoiceChip(label: Text('Unread (${st.unread})'), selected: _unreadOnly, onSelected: (_) => setState(() => _unreadOnly = true)),
+            _chip('Unread (${st.unread})', _unreadOnly, () => setState(() => _unreadOnly = true)),
             const Spacer(),
             Tooltip(
               message: st.live ? 'Live' : 'Reconnecting, checking every 30s',
@@ -428,11 +431,27 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         ),
         Expanded(child: _body(rows)),
       ]),
+      ),
     );
   }
 
+  Widget _chip(String label, bool on, VoidCallback tap) => GestureDetector(
+        onTap: tap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            color: on ? brand : Colors.white.withValues(alpha: 0.7),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.9)),
+            boxShadow: on ? [BoxShadow(color: brand.withValues(alpha: 0.3), blurRadius: 12, offset: const Offset(0, 4))] : null,
+          ),
+          child: Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: on ? Colors.white : kInk)),
+        ),
+      );
+
   Widget _body(List<Map<String, dynamic>> rows) {
-    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_loading) return const Center(child: AppLoader());
     if (_error != null) {
       return Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -465,10 +484,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   Widget _tile(Map<String, dynamic> n) {
     final unread = n['read_at'] == null;
     final tint = _tint(n);
-    return GlassCard(
+    return LiquidSurface(
       padding: EdgeInsets.zero,
+      radius: 20,
+      tint: tint,
+      strength: unread ? 0.20 : 0.07,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
         onTap: () {
           setState(() {}); // reflect read state immediately
           openNotification(context, ref, n);
@@ -476,7 +498,16 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            CircleAvatar(radius: 17, backgroundColor: tint.withValues(alpha: 0.12), child: Icon(_icon(n), size: 18, color: tint)),
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: tint.withValues(alpha: 0.16),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.95)),
+              ),
+              child: Icon(_icon(n), size: 18, color: tint),
+            ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

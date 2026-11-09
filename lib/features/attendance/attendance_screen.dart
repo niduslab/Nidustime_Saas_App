@@ -7,6 +7,7 @@ import '../../core/theme/glass.dart';
 import '../../core/ui/kit.dart';
 import 'attendance_history.dart';
 import 'punch_card.dart';
+import 'weekly_hours.dart';
 
 class AttendanceScreen extends StatelessWidget {
   const AttendanceScreen({super.key});
@@ -32,6 +33,7 @@ class _TodayTab extends ConsumerStatefulWidget {
 
 class _TodayTabState extends ConsumerState<_TodayTab> {
   late Future<String> _mode = _loadMode();
+  int _tick = 0; // bumped on pull-to-refresh so the weekly hours reload too
 
   /// Approved WFH/field days lift the office geofence: tell the employee why.
   Future<String> _loadMode() async {
@@ -46,7 +48,7 @@ class _TodayTabState extends ConsumerState<_TodayTab> {
   @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
-      onRefresh: () async => setState(() { _mode = _loadMode(); }),
+      onRefresh: () async => setState(() { _mode = _loadMode(); _tick++; }),
       child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 120), children: [
         FutureBuilder<String>(
           future: _mode,
@@ -64,6 +66,8 @@ class _TodayTabState extends ConsumerState<_TodayTab> {
           },
         ),
         const PunchClockCard(),
+        const SizedBox(height: 16),
+        WeeklyHoursPager(key: ValueKey(_tick)),
       ]),
     );
   }

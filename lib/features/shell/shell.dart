@@ -9,6 +9,7 @@ import '../../core/nav/menu.dart';
 import '../../core/theme/glass.dart';
 import '../../core/ui/fx.dart';
 import '../profile/profile.dart';
+import '../workspace/quick_note.dart';
 
 class _Tab {
   const _Tab(this.title, this.path, this.icon, this.activeIcon);
@@ -65,17 +66,23 @@ class _AppShellState extends State<AppShell> {
       child: Scaffold(
         key: _scaffoldKey,
         extendBody: true,
-        drawer: _MenuDrawer(currentPath: loc),
+        drawer: RepaintBoundary(child: _MenuDrawer(currentPath: loc)), // own layer: sliding it never repaints the pages
         // The shell's inner Navigator reports "cannot pop" up to the app, which
         // overrides the PopScope above and lets Android close the app on system
         // back / swipe. Swallow that and report "framework handles back" instead.
-        body: NotificationListener<NavigationNotification>(
+        body: RepaintBoundary(child: Stack(children: [
+          Positioned.fill(
+            child: NotificationListener<NavigationNotification>(
           onNotification: (n) {
             if (!n.canHandlePop) const NavigationNotification(canHandlePop: true).dispatch(context);
             return !n.canHandlePop;
           },
           child: SafeArea(top: loc != '/', bottom: false, child: child), // dashboard paints under the status bar
-        ),
+            ),
+          ),
+          // Quick note only on the main tab pages (Home, Attendance, Projects, Meetings).
+          if (_tabs.any((t) => t.path == loc && t.path != '/menu')) const Positioned.fill(child: QuickNoteButton()),
+        ])),
         bottomNavigationBar: SafeArea(
           child: Padding(
             padding: EdgeInsets.zero,

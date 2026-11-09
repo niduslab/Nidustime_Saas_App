@@ -1,3 +1,4 @@
+import '../../core/ui/loader.dart';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -14,6 +15,12 @@ ThemeData buildTheme(Brightness b) {
     scaffoldBackgroundColor: Colors.transparent,
     appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, elevation: 0, scrolledUnderElevation: 0),
     inputDecorationTheme: _inputTheme(scheme),
+    // Every other AlertDialog (forms, pickers) gets a translucent glass look too.
+    dialogTheme: DialogThemeData(
+      backgroundColor: Colors.white.withValues(alpha: 0.88),
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28), side: BorderSide(color: Colors.white.withValues(alpha: 0.95), width: 1.3)),
+    ),
   );
 }
 
@@ -145,7 +152,7 @@ class AsyncBody<T> extends StatelessWidget {
       future: future,
       builder: (context, snap) {
         if (snap.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
+          return const Center(child: AppLoader());
         }
         if (snap.hasError) {
           return Center(

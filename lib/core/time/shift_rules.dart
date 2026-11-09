@@ -48,6 +48,14 @@ class ShiftRules {
     return clockIn.isAfter(allowed) ? clockIn.difference(allowed).inMinutes : 0;
   }
 
+  /// Late display: still flagged late only past the allowance (so flex is
+  /// respected), but the amount counts from the shift's scheduled start, e.g.
+  /// start 09:00, flex 30, in at 09:45 -> 45 min (not 15). 0 when on time.
+  int lateMinutesFromStart({required DateTime schedStart, required DateTime clockIn, int buffer = 0, int? shiftFlex}) {
+    if (lateMinutes(schedStart: schedStart, clockIn: clockIn, buffer: buffer, shiftFlex: shiftFlex) <= 0) return 0;
+    return clockIn.difference(schedStart).inMinutes;
+  }
+
   /// Minutes the expected end moves later because of a late arrival: flex covers
   /// min(delay, window); make-up (when enabled) can cover the whole delay up to its cap.
   int extension({required DateTime schedStart, required DateTime clockIn, int? shiftFlex}) {

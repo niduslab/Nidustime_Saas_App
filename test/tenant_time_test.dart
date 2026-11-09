@@ -97,6 +97,12 @@ void main() {
       expect(r.extension(schedStart: start, clockIn: at(8, 48, 8)), 18);
     });
 
+    test('display late counts from shift start, flagged only past the flex window', () {
+      final r = ShiftRules.fromSettings({'shift_time_basis': 'schedule_with_flex', 'late_threshold_basis': 'flex', 'flex_time_minutes': 30});
+      expect(r.lateMinutesFromStart(schedStart: start, clockIn: at(8, 50)), 0); // inside flex: on time
+      expect(r.lateMinutesFromStart(schedStart: start, clockIn: at(9, 15)), 45); // 8:30 start, not 15 from 9:00
+    });
+
     test('a shift can override the tenant flex window', () {
       final r = ShiftRules.fromSettings({'shift_time_basis': 'schedule_with_flex', 'late_threshold_basis': 'flex', 'flex_time_minutes': 30});
       expect(r.lateMinutes(schedStart: start, clockIn: at(8, 48), shiftFlex: 10), 8);

@@ -1,3 +1,5 @@
+import '../../core/ui/reveal.dart';
+import '../../core/ui/loader.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -49,6 +51,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Widget build(BuildContext context) {
     final name = ref.watch(authProvider).session?.userName ?? '';
     final top = MediaQuery.of(context).padding.top;
+    return RefreshOnReveal(onReveal: _reload, child: _body(context, name, top));
+  }
+
+  Widget _body(BuildContext context, String name, double top) {
     return ColoredBox(
       color: _pageBg,
       child: Stack(children: [
@@ -82,8 +88,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               FutureBuilder<Map<String, dynamic>>(
                 future: _future,
                 builder: (context, snap) {
-                  if (snap.connectionState != ConnectionState.done) {
-                    return const Padding(padding: EdgeInsets.symmetric(vertical: 40), child: Center(child: CircularProgressIndicator()));
+                  if (snap.connectionState != ConnectionState.done && !snap.hasData) {
+                    return const Padding(padding: EdgeInsets.symmetric(vertical: 40), child: Center(child: AppLoader()));
                   }
                   if (snap.hasError) {
                     return GlassPanel(

@@ -1,3 +1,4 @@
+import '../../core/ui/loader.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -90,7 +91,7 @@ class _PayrollScreenState extends ConsumerState<PayrollScreen> {
       title: 'My Payroll',
       child: Center(
         child: _unlocked == null
-            ? const CircularProgressIndicator()
+            ? const AppLoader()
             : Padding(
                 padding: const EdgeInsets.all(24),
                 child: GlassCard(
@@ -203,7 +204,7 @@ class _PayslipsTabState extends ConsumerState<_PayslipsTab> {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
         itemCount: _rows.length + (_busy ? 1 : 0),
         itemBuilder: (c, i) {
-          if (i >= _rows.length) return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
+          if (i >= _rows.length) return const Padding(padding: EdgeInsets.all(16), child: Center(child: AppLoader()));
           final r = _rows[i];
           final cycle = asMap(r['payrollCycle'] ?? r['payroll_cycle']);
           return Padding(

@@ -1,3 +1,4 @@
+import '../../core/ui/loader.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -155,7 +156,7 @@ class _VisitsScreenState extends ConsumerState<VisitsScreen> {
           const SectionHeader('Visit history'),
           const SizedBox(height: 8),
           if (_loading && _history.isEmpty)
-            const Padding(padding: EdgeInsets.all(28), child: Center(child: CircularProgressIndicator()))
+            const Padding(padding: EdgeInsets.all(28), child: Center(child: AppLoader()))
           else if (_history.isEmpty)
             GlassPanel(child: Center(child: Text(_historyError != null ? 'Cannot load history right now.\n$_historyError' : 'No visits yet', textAlign: TextAlign.center, style: const TextStyle(color: kMuted))))
           else

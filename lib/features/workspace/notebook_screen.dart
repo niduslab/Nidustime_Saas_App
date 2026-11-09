@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/json.dart';
+import '../../core/reminders/note_reminders.dart';
+import 'reminder_settings.dart';
 import '../../core/theme/glass.dart';
 import '../../core/ui/fx.dart';
 import '../../core/ui/kit.dart';
@@ -174,6 +176,22 @@ class NoteEditorState extends ConsumerState<NoteEditor> {
   late final List<Map<String, dynamic>> _items = asList(widget.note?['tasks']).map(asMap).map((m) => {...m, 'completed': _isTrue(m['completed'])}).toList();
   final _newItem = TextEditingController();
   bool _busy = false;
+  DateTime? _remindAt;
+  bool _remindDirty = false;
+
+  String? get _noteKey => widget.note?['id'] == null ? null : 'n${widget.note!['id']}';
+
+  @override
+  void initState() {
+    super.initState();
+    final k = _noteKey;
+    if (k != null) NoteReminders.get(k).then((d) => mounted ? setState(() => _remindAt = d) : null);
+  }
+
+  Future<void> _pickRemind() async {
+    final at = await pickReminder(context, initial: _remindAt);
+    if (at != null && mounted) setState(() { _remindAt = at; _remindDirty = true; });
+  }
 
   /// Only items the server already has carry a numeric id; new ones are sent without one.
   List<Map<String, dynamic>> _payloadItems() => [
@@ -211,11 +229,24 @@ class NoteEditorState extends ConsumerState<NoteEditor> {
         if (id == null) 'type': _type,
         if (id == null && _type == 'checklist') 'tasks': _payloadItems(),
       };
+      String? key = _noteKey;
       if (id == null) {
-        await ref.api.post('notes', body: body);
+        final res = unwrap(await ref.api.post('notes', body: body));
+        final m = asMap(res);
+        final newId = m['id'] ?? asMap(m['data'])['id'];
+        key = newId == null ? 'new-${DateTime.now().microsecondsSinceEpoch}' : 'n$newId';
       } else {
         await ref.api.put('notes/$id', body: body);
         if (_type == 'checklist') await ref.api.request('PATCH', 'note/$id/tasks', body: {'tasks': _payloadItems(), 'sync': true});
+      }
+      if (_remindDirty && key != null) {
+        if (_remindAt == null) {
+          await NoteReminders.cancel(key);
+        } else {
+          final title = _title.text.trim().isEmpty ? 'Note' : _title.text.trim();
+          final ok = await NoteReminders.schedule(key: key, title: title, body: _content.text.trim(), at: _remindAt!);
+          if (!ok && mounted) toast(context, 'Note saved, but the reminder could not be set. Allow notifications and alarms for the app.', error: true);
+        }
       }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -251,6 +282,7 @@ class NoteEditorState extends ConsumerState<NoteEditor> {
         ),
         Scaffold(
           appBar: AppBar(title: Text(widget.note == null ? 'New note' : 'Edit note'), actions: [
+            IconButton(tooltip: 'Reminder alert settings', icon: const Icon(Icons.alarm_rounded), onPressed: () => showReminderSettings(context)),
             IconButton(icon: Icon(_pinned ? Icons.push_pin_rounded : Icons.push_pin_outlined), onPressed: () => setState(() => _pinned = !_pinned)),
             if (widget.note != null) IconButton(icon: const Icon(Icons.delete_outline_rounded), onPressed: _delete),
             Padding(
@@ -305,6 +337,22 @@ class NoteEditorState extends ConsumerState<NoteEditor> {
                   ),
                 ],
               ]),
+            ),
+            const SizedBox(height: 14),
+            _GlassSurface(
+              tint: tint,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              child: ListTile(
+                dense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                leading: Icon(_remindAt == null ? Icons.notifications_none_rounded : Icons.notifications_active_rounded, color: _remindAt == null ? kMuted : brand),
+                title: Text(_remindAt == null ? 'Remind me' : reminderLabel(_remindAt!), style: TextStyle(fontWeight: FontWeight.w700, color: _remindAt == null ? kMuted : kInk)),
+                subtitle: _remindAt == null ? null : const Text('Notification on this device'),
+                trailing: _remindAt == null
+                    ? const Icon(Icons.add_rounded, color: kMuted)
+                    : IconButton(icon: const Icon(Icons.close_rounded, size: 20, color: kMuted), onPressed: () => setState(() { _remindAt = null; _remindDirty = true; })),
+                onTap: _pickRemind,
+              ),
             ),
             const SizedBox(height: 18),
             const Text('Colour', style: TextStyle(fontWeight: FontWeight.w700, color: kMuted, fontSize: 12.5)),

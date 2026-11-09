@@ -23,14 +23,12 @@ void recordLocation(String loc) {
 /// else leave the app (only from the dashboard).
 void navigateBack(BuildContext context) {
   final loc = GoRouterState.of(context).uri.path;
-  debugPrint("[NAVBACK] loc=$loc history=$navHistory");
   if (navHistory.isNotEmpty && navHistory.last == loc) navHistory.removeLast();
   if (navHistory.isNotEmpty) {
     context.go(navHistory.last);
   } else if (loc != '/') {
     context.go('/');
   } else {
-    debugPrint("[NAVBACK] EXIT via SystemNavigator.pop");
-    SystemNavigator.pop();
+      SystemNavigator.pop();
   }
 }

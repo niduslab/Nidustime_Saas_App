@@ -1,3 +1,5 @@
+import '../../core/ui/reveal.dart';
+import '../../core/ui/loader.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
@@ -111,7 +113,7 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
     super.initState();
     _now = tenantNow(ref.session);
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() => _now = tenantNow(ref.session));
+      if (mounted && TickerMode.valuesOf(context).enabled) setState(() => _now = tenantNow(ref.session)); // idle while its tab is hidden
     });
   }
 
@@ -270,12 +272,14 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => RefreshOnReveal(onReveal: _reload, child: _buildCard(context));
+
+  Widget _buildCard(BuildContext context) {
     return FutureBuilder<_Today>(
       future: _future,
       builder: (context, snap) {
-        if (snap.connectionState != ConnectionState.done) {
-          return const GlassPanel(child: SizedBox(height: 120, child: Center(child: CircularProgressIndicator())));
+        if (snap.connectionState != ConnectionState.done && !snap.hasData) {
+          return const GlassPanel(child: SizedBox(height: 120, child: Center(child: AppLoader())));
         }
         if (snap.hasError) {
           return GlassPanel(
@@ -308,7 +312,7 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
         int lateMin;
         int flexExt = 0;
         if (rules != null && clockIn != null && shiftStartAt != null) {
-          lateMin = rules.lateMinutes(schedStart: shiftStartAt, clockIn: clockIn, buffer: asInt(shift['buffer_time']), shiftFlex: shiftFlex);
+          lateMin = rules.lateMinutesFromStart(schedStart: shiftStartAt, clockIn: clockIn, buffer: asInt(shift['buffer_time']), shiftFlex: shiftFlex);
           flexExt = rules.extension(schedStart: shiftStartAt, clockIn: clockIn, shiftFlex: shiftFlex);
         } else {
           final sched = tenantWall(asStr(a['scheduled_clock_in']));

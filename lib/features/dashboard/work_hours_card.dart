@@ -19,8 +19,9 @@ const _bad = Color(0xFFE5484D);
 /// timezone (tenant timezone unless the admin set one for them); the backend
 /// sends minutes and everything is rendered as hours.
 class WorkHoursCard extends ConsumerWidget {
-  const WorkHoursCard({super.key, required this.week});
+  const WorkHoursCard({super.key, required this.week, this.label = 'Last week'});
   final Map<String, dynamic> week;
+  final String label;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -37,8 +38,8 @@ class WorkHoursCard extends ConsumerWidget {
 
     String range() {
       final a = DateTime.tryParse(asStr(week['week_start'])), b = DateTime.tryParse(asStr(week['week_end']));
-      if (a == null || b == null) return 'Last week';
-      return 'Last week · ${a.day} ${_months[a.month - 1]} – ${b.day} ${_months[b.month - 1]}';
+      if (a == null || b == null) return label;
+      return '$label · ${a.day} ${_months[a.month - 1]} – ${b.day} ${_months[b.month - 1]}';
     }
 
     /// Shift clock times are tenant-local; show them in the employee's zone.

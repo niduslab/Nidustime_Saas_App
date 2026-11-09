@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/api_client.dart';
 import '../api/json.dart';
 import '../auth/auth_state.dart';
+import '../nav/back.dart';
 import '../theme/glass.dart';
 import 'save_file.dart';
 import '../time/tenant_time.dart';
@@ -407,16 +408,14 @@ Future<void> openRemoteFile(WidgetRef ref, BuildContext context, String path, St
   }
 }
 
-/// Top-left button that opens the shell's menu drawer.
+/// Top-left back button (kept under the old name so every page header uses it).
+/// Goes to the previous page; the drawer stays reachable from the "Menu" tab.
 class MenuButton extends StatelessWidget {
   const MenuButton({super.key});
   @override
   Widget build(BuildContext context) => IconButton(
-        icon: const Icon(Icons.menu_rounded),
-        tooltip: 'Menu',
-        onPressed: () {
-          final s = Scaffold.maybeOf(context);
-          if (s != null && s.hasDrawer) s.openDrawer();
-        },
+        icon: const Icon(Icons.arrow_back_rounded),
+        tooltip: 'Back',
+        onPressed: () => navigateBack(context),
       );
 }

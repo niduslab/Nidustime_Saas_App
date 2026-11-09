@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/api/json.dart';
 import '../../core/auth/auth_state.dart';
+import '../../core/nav/back.dart';
 import '../../core/nav/menu.dart';
 import '../../core/theme/glass.dart';
 import '../../core/ui/fx.dart';
@@ -40,10 +41,11 @@ class AppShell extends StatelessWidget {
 
     // Pages are opened with go(), so the stack is flat: back from any page other
     // than the dashboard goes to the dashboard; back on the dashboard exits.
+    recordLocation(loc);
     return PopScope(
-      canPop: loc == '/' || context.canPop(),
+      canPop: context.canPop(),
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) context.go('/');
+        if (!didPop) navigateBack(context);
       },
       child: GlassBackground(
       child: Scaffold(
@@ -339,7 +341,7 @@ class ModuleStub extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(children: [
       AppBar(
-        leading: BackButton(onPressed: () => context.go('/menu')),
+        leading: BackButton(onPressed: () => navigateBack(context)),
         title: Text(title),
       ),
       Expanded(

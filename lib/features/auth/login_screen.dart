@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -207,6 +209,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     );
   }
 
+  /// Original wordmark (untouched) on an iOS-style liquid-glass panel:
+  /// colorful blobs behind -> saturated backdrop blur -> edge glow -> bright rim with tinted corners.
+  Widget _glassLogo() => const _GlassPillLogo();
+
   /// Large wordmark with the heading.
   Widget _brand() {
     return Column(children: [
@@ -216,13 +222,105 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           if (++_logoTaps >= 5) setState(() => _showServer = !_showServer);
           if (_logoTaps >= 5) _logoTaps = 0;
         },
-        child: SvgPicture.asset('assets/images/nt-wordmark.svg', height: 64, fit: BoxFit.contain),
+        child: _glassLogo(),
       ),
       const SizedBox(height: 26),
       const Text('Sign in to your workspace', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800, height: 1.15)),
       const SizedBox(height: 4),
       Text(_remembered ? 'Enter your password to continue' : 'Use your organization username, email and password', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w600)),
     ]);
+  }
+}
+
+/// Original wordmark inside a fully-rounded liquid-glass pill. Glass covers the whole pill:
+/// refracted colour blobs, saturated backdrop blur, top/bottom edge glow, tinted rim and a
+/// specular sheen that slowly sweeps across.
+class _GlassPillLogo extends StatelessWidget {
+  const _GlassPillLogo();
+  static const double _r = 100; // full pill
+
+  Widget _blob(double size, Color c) => ImageFiltered(
+        imageFilter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: Container(width: size, height: size, decoration: BoxDecoration(shape: BoxShape.circle, color: c)),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
+        // colour behind the glass for it to refract
+        Positioned(left: -18, top: -16, child: _blob(80, const Color(0xFFFFD6A5))),
+        Positioned(right: -22, top: -8, child: _blob(90, const Color(0xFF8FE3FF))),
+        Positioned(right: 70, bottom: -26, child: _blob(80, const Color(0xFFFFB8DC))),
+        // rim
+        Container(
+          padding: const EdgeInsets.all(1.8),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(_r),
+            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [
+              Colors.white.withValues(alpha: 0.95),
+              const Color(0xFF9FE8FF).withValues(alpha: 0.4),
+              const Color(0xFFFFB8DC).withValues(alpha: 0.4),
+              Colors.white.withValues(alpha: 0.9),
+            ], stops: const [0, 0.35, 0.65, 1]),
+            boxShadow: [BoxShadow(color: const Color(0xFF3B2F9E).withValues(alpha: 0.2), blurRadius: 24, offset: const Offset(0, 10))],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(_r),
+            child: BackdropFilter(
+              filter: ImageFilter.compose(
+                outer: ColorFilter.matrix(<double>[
+                  1.45, -0.25, -0.2, 0, 0, //
+                  -0.2, 1.45, -0.25, 0, 0, //
+                  -0.25, -0.2, 1.45, 0, 0, //
+                  0, 0, 0, 1, 0,
+                ]),
+                inner: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+              ),
+              child: Stack(children: [
+                // glass body
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 34, vertical: 14),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white.withValues(alpha: 0.4), Colors.white.withValues(alpha: 0.12)]),
+                  ),
+                  child: SvgPicture.asset('assets/images/nt-wordmark.svg', height: 40, fit: BoxFit.contain),
+                ),
+                // thick-glass edge glow: bright at top and bottom edges
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Colors.white.withValues(alpha: 0.5), Colors.white.withValues(alpha: 0), Colors.white.withValues(alpha: 0), Colors.white.withValues(alpha: 0.38)],
+                          stops: const [0, 0.28, 0.72, 1],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                // static specular sheen
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: const Alignment(-1.1, -0.6),
+                          end: const Alignment(-0.1, 0.6),
+                          colors: [Colors.white.withValues(alpha: 0), Colors.white.withValues(alpha: 0.3), Colors.white.withValues(alpha: 0)],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ]),
+    );
   }
 }
 

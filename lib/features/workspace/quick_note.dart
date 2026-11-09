@@ -1,9 +1,13 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'dart:async';
+import 'dart:io';
+
+import 'package:dio/dio.dart' show FormData, MultipartFile;
+import 'package:flutter/material.dart';import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:go_router/go_router.dart';
-import 'package:speech_to_text/speech_to_text.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
 
 import '../../core/api/api_client.dart';
 import '../../core/api/json.dart';
@@ -167,52 +171,101 @@ class _QuickNoteSheetState extends ConsumerState<_QuickNoteSheet> {
   Future<List<Map<String, dynamic>>>? _notes;
   Map<String, DateTime> _reminders = {};
 
-  // Voice dictation (speech-to-text) into the note body.
-  final _speech = SpeechToText();
-  bool _listening = false;
-  String _lang = 'en_US';
-  String _base = '';
+  // Voice note: record, send to the server (Whisper detects Bangla / English /
+  // mixed speech on its own), append the text. Works on every phone, unlike the
+  // on-device recogniser that many devices do not ship.
+  final _recorder = AudioRecorder();
+  bool _recording = false;
+  bool _transcribing = false;
+  String _lang = ''; // '' = detect automatically, otherwise 'en' / 'bn'
+  int _seconds = 0;
+  Timer? _ticker;
+  static const _maxSeconds = 120;
 
   Future<void> _toggleVoice() async {
-    if (_listening) {
-      await _speech.stop();
-      if (mounted) setState(() => _listening = false);
+    if (_transcribing) return;
+    if (_recording) {
+      await _finishRecording();
       return;
     }
-    final ok = await _speech.initialize(
-      onStatus: (st) {
-        if ((st == 'done' || st == 'notListening') && mounted) setState(() => _listening = false);
-      },
-      onError: (e) {
-        if (!mounted) return;
-        setState(() => _listening = false);
-        toast(context, e.errorMsg == 'error_permission' ? 'Allow the microphone to use voice notes' : 'Voice input failed (${e.errorMsg})', error: true);
-      },
-    );
-    if (!ok) {
-      if (mounted) toast(context, 'Voice input is not available. Allow the microphone, and make sure a speech service (Google) is installed.', error: true);
+    try {
+      if (!await _recorder.hasPermission()) {
+        if (mounted) toast(context, 'Allow the microphone to record voice notes', error: true);
+        return;
+      }
+      final dir = await getTemporaryDirectory();
+      final path = '${dir.path}/note_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      await _recorder.start(const RecordConfig(encoder: AudioEncoder.aacLc, sampleRate: 16000, bitRate: 64000, numChannels: 1), path: path);
+    } catch (e) {
+      if (mounted) toast(context, 'Could not start the microphone. Check the permission and try again.', error: true);
       return;
     }
     if (!mounted) return;
     FocusScope.of(context).unfocus();
-    _base = _text.text.trimRight();
-    setState(() => _listening = true);
-    await _speech.listen(
-      onResult: (r) {
-        if (!mounted) return;
-        final words = r.recognizedWords;
+    setState(() {
+      _recording = true;
+      _seconds = 0;
+    });
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() => _seconds++);
+      if (_seconds >= _maxSeconds) _finishRecording();
+    });
+  }
+
+  Future<void> _finishRecording() async {
+    _ticker?.cancel();
+    final secs = _seconds;
+    final path = await _recorder.stop();
+    if (!mounted) return;
+    setState(() {
+      _recording = false;
+      _transcribing = path != null && secs >= 1;
+    });
+    if (path == null) return;
+    if (secs < 1) {
+      _deleteQuietly(path);
+      toast(context, 'Too short. Tap the mic, speak, then tap stop.', error: true);
+      return;
+    }
+    try {
+      final res = unwrap(await ref.api.upload('notes/transcribe', FormData.fromMap({
+        'audio': await MultipartFile.fromFile(path, filename: 'voice.m4a'),
+        if (_lang.isNotEmpty) 'language': _lang,
+      })));
+      final text = asStr(asMap(res)['text']).trim();
+      if (!mounted) return;
+      if (text.isEmpty) {
+        toast(context, 'No speech detected. Try again closer to the microphone.', error: true);
+      } else {
         setState(() {
-          _text.text = _base.isEmpty ? words : '$_base $words';
+          final b = _text.text.trimRight();
+          _text.text = b.isEmpty ? text : '$b $text';
           _text.selection = TextSelection.collapsed(offset: _text.text.length);
         });
-      },
-      listenOptions: SpeechListenOptions(listenMode: ListenMode.dictation, partialResults: true, localeId: _lang),
-    );
+      }
+    } on ApiException catch (e) {
+      if (mounted) toast(context, e.message, error: true);
+    } catch (_) {
+      if (mounted) toast(context, 'Voice note failed. Check your connection and try again.', error: true);
+    } finally {
+      _deleteQuietly(path);
+      if (mounted) setState(() => _transcribing = false);
+    }
   }
+
+  void _deleteQuietly(String path) {
+    try {
+      File(path).deleteSync();
+    } catch (_) {}
+  }
+
+  String get _clock => '${_seconds ~/ 60}:${(_seconds % 60).toString().padLeft(2, '0')}';
 
   @override
   void dispose() {
-    _speech.cancel();
+    _ticker?.cancel();
+    _recorder.cancel().whenComplete(_recorder.dispose);
     _title.dispose();
     _text.dispose();
     super.dispose();
@@ -361,17 +414,26 @@ class _QuickNoteSheetState extends ConsumerState<_QuickNoteSheet> {
             onTap: _toggleVoice,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 180),
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: _listening ? const Color(0xFFE5484D) : const Color(0xFFF1F2F8)),
-              child: Icon(_listening ? Icons.stop_rounded : Icons.mic_rounded, color: _listening ? Colors.white : brand, size: 24),
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: _recording ? const Color(0xFFE5484D) : const Color(0xFFF1F2F8),
+                boxShadow: _recording ? [BoxShadow(color: const Color(0xFFE5484D).withValues(alpha: 0.35), blurRadius: 14, spreadRadius: 2)] : null,
+              ),
+              child: _transcribing
+                  ? const Padding(padding: EdgeInsets.all(13), child: CircularProgressIndicator(strokeWidth: 2.4, color: brand))
+                  : Icon(_recording ? Icons.stop_rounded : Icons.mic_rounded, color: _recording ? Colors.white : brand, size: 25),
             ),
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(_listening ? 'Listening… speak your note' : 'Tap the mic to speak', style: TextStyle(fontSize: 12.5, color: _listening ? const Color(0xFFE5484D) : kMuted, fontWeight: FontWeight.w600)),
+            child: Text(
+              _recording ? 'Recording $_clock · tap to stop' : (_transcribing ? 'Converting to text…' : 'Tap the mic and speak in any language'),
+              style: TextStyle(fontSize: 12.5, color: _recording ? const Color(0xFFE5484D) : kMuted, fontWeight: FontWeight.w600),
+            ),
           ),
-          for (final l in const [('en_US', 'EN'), ('bn_BD', 'বাংলা')])
+          for (final l in const [('', 'Auto'), ('en', 'EN'), ('bn', 'বাংলা')])
             Padding(
               padding: const EdgeInsets.only(left: 6),
               child: ChoiceChip(
@@ -379,7 +441,7 @@ class _QuickNoteSheetState extends ConsumerState<_QuickNoteSheet> {
                 selected: _lang == l.$1,
                 visualDensity: VisualDensity.compact,
                 showCheckmark: false,
-                onSelected: _listening ? null : (_) => setState(() => _lang = l.$1),
+                onSelected: (_recording || _transcribing) ? null : (_) => setState(() => _lang = l.$1),
               ),
             ),
         ]),

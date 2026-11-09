@@ -44,6 +44,9 @@ class ApiClient {
       _send(() => dio.get(path, queryParameters: query));
   Future<dynamic> post(String path, {Object? body}) => _send(() => dio.post(path, data: body));
   Future<dynamic> put(String path, {Object? body}) => _send(() => dio.put(path, data: body));
+  /// Multipart upload (voice notes); longer timeouts than a normal call.
+  Future<dynamic> upload(String path, FormData form) =>
+      _send(() => dio.post(path, data: form, options: Options(sendTimeout: const Duration(seconds: 60), receiveTimeout: const Duration(seconds: 90))));
   Future<dynamic> delete(String path) => _send(() => dio.delete(path));
   Future<dynamic> request(String method, String path, {Object? body}) =>
       _send(() => dio.request(path, data: body, options: Options(method: method)));

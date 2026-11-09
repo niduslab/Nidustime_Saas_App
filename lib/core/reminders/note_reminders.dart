@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_ringtone_player/flutter_ringtone_player.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tzdata;
@@ -60,6 +62,29 @@ class ReminderSettings {
     await p.setBool('rem_vibrate', vibrate);
     await p.setBool('rem_popup', popup);
     await p.setBool('rem_repeat', repeat);
+  }
+
+  /// Plays the chosen tone through the app itself (alarm volume for the alarm
+  /// tone), so it is audible even where a notification channel is muted by the
+  /// phone's own app settings. 'silent' plays nothing.
+  Future<void> playTone({bool loop = false}) async {
+    final p = FlutterRingtonePlayer();
+    switch (sound) {
+      case 'alarm':
+        await p.playAlarm(looping: loop, asAlarm: true);
+      case 'ringtone':
+        await p.playRingtone(looping: loop);
+      case 'notification':
+        await p.playNotification(looping: loop);
+      default:
+        break;
+    }
+  }
+
+  static Future<void> stopTone() async {
+    try {
+      await FlutterRingtonePlayer().stop();
+    } catch (_) {}
   }
 
   /// Android notification channels fix their sound once created, so every
@@ -230,6 +255,14 @@ class NoteReminders {
     await _plugin.show(id: 987654, title: 'Note reminder', body: 'This is how your reminders will ring.', notificationDetails: s.details());
   }
 
+  /// Plays the saved tone for a few seconds (settings preview).
+  static Future<void> preview() async {
+    final s = await ReminderSettings.load();
+    await ReminderSettings.stopTone();
+    await s.playTone();
+    Timer(const Duration(seconds: 4), ReminderSettings.stopTone);
+  }
+
   // ---- in-app popup when the app is open at the reminder time ----
 
   static void _arm(String key, DateTime at, String title, String body) {
@@ -245,6 +278,14 @@ class NoteReminders {
     if (m.remove(key) != null) await _store(m); // it has rung
     final ctx = rootNavKey.currentContext;
     if (ctx == null || !ctx.mounted) return;
+    final settings = await ReminderSettings.load();
+    // The app is open: the dialog and the tone below replace the system notification.
+    try {
+      await _plugin.cancel(id: _idFor(key));
+    } catch (_) {}
+    await settings.playTone(loop: settings.repeat);
+    if (settings.vibrate) HapticFeedback.heavyImpact();
+    if (!ctx.mounted) return;
     final open = await showDialog<bool>(
       context: ctx,
       barrierDismissible: false,
@@ -287,10 +328,7 @@ class NoteReminders {
         ),
       ),
     );
-    // Stops the notification's sound (it may be set to repeat).
-    try {
-      await _plugin.cancel(id: _idFor(key));
-    } catch (_) {}
+    await ReminderSettings.stopTone();
     if (open == true) _openNotebook();
   }
 

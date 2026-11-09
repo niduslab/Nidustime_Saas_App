@@ -107,14 +107,18 @@ class _ReminderSettingsSheetState extends State<_ReminderSettingsSheet> {
                     onChanged: (v) => _apply(s.copyWith(repeat: v)),
                   ),
                   const SizedBox(height: 6),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: OutlinedButton.icon(
-                      onPressed: NoteReminders.test,
-                      icon: const Icon(Icons.play_arrow_rounded),
-                      label: const Text('Test sound'),
+                  Wrap(alignment: WrapAlignment.end, spacing: 8, children: [
+                    OutlinedButton.icon(
+                      onPressed: NoteReminders.preview,
+                      icon: const Icon(Icons.volume_up_rounded),
+                      label: const Text('Play tone'),
                     ),
-                  ),
+                    OutlinedButton.icon(
+                      onPressed: NoteReminders.test,
+                      icon: const Icon(Icons.notifications_active_outlined),
+                      label: const Text('Test notification'),
+                    ),
+                  ]),
                 ]),
               ),
       ),

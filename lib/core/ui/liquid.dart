@@ -42,9 +42,9 @@ class LiquidSurface extends StatelessWidget {
         decoration: BoxDecoration(borderRadius: r, boxShadow: glow),
         child: LiquidGlass.withOwnLayer(
           settings: LiquidGlassSettings(
-            thickness: 18,
-            blur: 20,
-            glassColor: Color.alphaBlend(tint.withValues(alpha: strength), Colors.white.withValues(alpha: 0.14)),
+            thickness: 22,
+            blur: 34,
+            glassColor: Color.alphaBlend(tint.withValues(alpha: strength), Colors.white.withValues(alpha: 0.64)),
           ),
           shape: LiquidRoundedSuperellipse(borderRadius: radius),
           child: Padding(padding: padding, child: child),

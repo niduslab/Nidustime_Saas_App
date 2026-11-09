@@ -66,7 +66,16 @@ class _AppShellState extends State<AppShell> {
         key: _scaffoldKey,
         extendBody: true,
         drawer: _MenuDrawer(currentPath: loc),
-        body: SafeArea(top: loc != '/', bottom: false, child: child), // dashboard paints under the status bar
+        // The shell's inner Navigator reports "cannot pop" up to the app, which
+        // overrides the PopScope above and lets Android close the app on system
+        // back / swipe. Swallow that and report "framework handles back" instead.
+        body: NotificationListener<NavigationNotification>(
+          onNotification: (n) {
+            if (!n.canHandlePop) const NavigationNotification(canHandlePop: true).dispatch(context);
+            return !n.canHandlePop;
+          },
+          child: SafeArea(top: loc != '/', bottom: false, child: child), // dashboard paints under the status bar
+        ),
         bottomNavigationBar: SafeArea(
           child: Padding(
             padding: EdgeInsets.zero,

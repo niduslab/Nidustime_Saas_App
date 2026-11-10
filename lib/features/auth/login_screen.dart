@@ -1,6 +1,7 @@
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
@@ -63,7 +64,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: const BoxDecoration(
-        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF9A8BFF), Color(0xFFC9C2FF), Color(0xFFF4F5FC)], stops: [0, 0.38, 0.75]),
+        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [_loginTop, Color(0xFFC9C2FF), Color(0xFFF4F5FC)], stops: [0, 0.38, 0.75]),
       ),
       child: Scaffold(
         body: SafeArea(
@@ -153,7 +154,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         const SizedBox(height: 6),
                         FilledButton(
                           onPressed: _busy ? null : _submit,
-                          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)), textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(56),
+                            backgroundColor: _loginTop, // same colour as the top of the page background
+                            foregroundColor: Colors.white,
+                            disabledBackgroundColor: _loginTop.withValues(alpha: 0.6),
+                            disabledForegroundColor: Colors.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+                            textStyle: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800, letterSpacing: 0.3),
+                          ),
                           child: _busy ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white)) : const Text('Sign in'),
                         ),
                       ]),
@@ -232,94 +242,68 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 }
 
-/// Original wordmark inside a fully-rounded liquid-glass pill. Glass covers the whole pill:
-/// refracted colour blobs, saturated backdrop blur, top/bottom edge glow, tinted rim and a
-/// specular sheen that slowly sweeps across.
+/// Top colour of the login background; the Sign in button uses the same colour.
+const _loginTop = Color(0xFF9A8BFF);
+
+/// NidusTime wordmark in a fully-rounded liquid-glass pill: backdrop blur, translucent body,
+/// bright rim and a soft shadow. No gradient on the logo side, and the wordmark is painted last
+/// (on top of every glass layer) so "Nidus" stays crisp.
 class _GlassPillLogo extends StatelessWidget {
   const _GlassPillLogo();
   static const double _r = 100; // full pill
 
-  Widget _blob(double size, Color c) => ImageFiltered(
-        imageFilter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Container(width: size, height: size, decoration: BoxDecoration(shape: BoxShape.circle, color: c)),
-      );
+  Widget _wordmark() => SvgPicture.asset('assets/images/nt-wordmark.svg', height: 40, fit: BoxFit.contain);
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
-        // colour behind the glass for it to refract
-        Positioned(left: -18, top: -16, child: _blob(80, const Color(0xFFFFD6A5))),
-        Positioned(right: -22, top: -8, child: _blob(90, const Color(0xFF8FE3FF))),
-        Positioned(right: 70, bottom: -26, child: _blob(80, const Color(0xFFFFB8DC))),
-        // rim
-        Container(
-          padding: const EdgeInsets.all(1.8),
+    // Real refraction shader (same one as the bottom bar). Reduced-motion users get the blur version below.
+    if (!MediaQuery.of(context).disableAnimations) {
+      return Center(
+        child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(_r),
-            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [
-              Colors.white.withValues(alpha: 0.95),
-              const Color(0xFF9FE8FF).withValues(alpha: 0.4),
-              const Color(0xFFFFB8DC).withValues(alpha: 0.4),
-              Colors.white.withValues(alpha: 0.9),
-            ], stops: const [0, 0.35, 0.65, 1]),
-            boxShadow: [BoxShadow(color: const Color(0xFF3B2F9E).withValues(alpha: 0.2), blurRadius: 24, offset: const Offset(0, 10))],
+            boxShadow: [
+              BoxShadow(color: const Color(0xFF3B2F9E).withValues(alpha: 0.26), blurRadius: 30, offset: const Offset(0, 12)),
+              BoxShadow(color: Colors.white.withValues(alpha: 0.35), blurRadius: 14, spreadRadius: -2),
+            ],
           ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(_r),
-            child: BackdropFilter(
-              filter: ImageFilter.compose(
-                outer: ColorFilter.matrix(<double>[
-                  1.45, -0.25, -0.2, 0, 0, //
-                  -0.2, 1.45, -0.25, 0, 0, //
-                  -0.25, -0.2, 1.45, 0, 0, //
-                  0, 0, 0, 1, 0,
-                ]),
-                inner: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+          child: LiquidGlass.withOwnLayer(
+            settings: LiquidGlassSettings(thickness: 26, blur: 9, glassColor: Colors.white.withValues(alpha: 0.2)),
+            shape: const LiquidRoundedSuperellipse(borderRadius: 100),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 36, vertical: 16),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(_r),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.75), width: 1.2),
               ),
-              child: Stack(children: [
-                // glass body
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 34, vertical: 14),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Colors.white.withValues(alpha: 0.4), Colors.white.withValues(alpha: 0.12)]),
-                  ),
-                  child: SvgPicture.asset('assets/images/nt-wordmark.svg', height: 40, fit: BoxFit.contain),
-                ),
-                // thick-glass edge glow: bright at top and bottom edges
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Colors.white.withValues(alpha: 0.5), Colors.white.withValues(alpha: 0), Colors.white.withValues(alpha: 0), Colors.white.withValues(alpha: 0.38)],
-                          stops: const [0, 0.28, 0.72, 1],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                // static specular sheen
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: const Alignment(-1.1, -0.6),
-                          end: const Alignment(-0.1, 0.6),
-                          colors: [Colors.white.withValues(alpha: 0), Colors.white.withValues(alpha: 0.3), Colors.white.withValues(alpha: 0)],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ]),
+              child: _wordmark(),
             ),
           ),
         ),
-      ]),
+      );
+    }
+    return Center(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(_r),
+          boxShadow: [BoxShadow(color: const Color(0xFF3B2F9E).withValues(alpha: 0.22), blurRadius: 24, offset: const Offset(0, 10))],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(_r),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 34, vertical: 14),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(_r),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.9), width: 1.6),
+              ),
+              child: _wordmark(),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

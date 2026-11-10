@@ -118,7 +118,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       const SizedBox(width: 12),
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Hello ${name.trim()}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w700, height: 1.15)),
+          Text('Hello ${name.trim()}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w700, height: 1.15)),
           const Text('Welcome back again', style: TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w600)),
         ]),
       ),
@@ -299,16 +299,14 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   Widget _quickActions(BuildContext context) {
-    // Most-used destinations from the menu; 4 per row, 2 rows.
+    // Most-used destinations from the menu; 3 per row, 2 rows (Attendance and Projects are bottom tabs).
     const actions = [
-      ('Attendance', Icons.fingerprint_rounded, '/attendance'),
       ('My Visits', Icons.place_rounded, '/visits'),
       ('My Calendar', Icons.calendar_month_rounded, '/calendar'),
-      ('Meetings', Icons.video_call_rounded, '/meetings'),
+      ('Notebook', Icons.menu_book_rounded, '/notebook'),
       ('Notices & Events', Icons.campaign_rounded, '/notices'),
       ('Time Wallet', Icons.account_balance_wallet_rounded, '/time-wallet'),
       ('Payroll', Icons.payments_rounded, '/payroll'),
-      ('Projects', Icons.view_kanban_rounded, '/projects'),
     ];
     return _card(
       const SectionHeader('Quick Action'),
@@ -316,7 +314,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         shrinkWrap: true,
         padding: EdgeInsets.zero,
         physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 4, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: 82),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: 82),
         children: [
           for (final a in actions)
             InnerTile(

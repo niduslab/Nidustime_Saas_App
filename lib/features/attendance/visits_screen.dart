@@ -187,6 +187,21 @@ class _Explainer extends StatelessWidget {
       );
 }
 
+/// Two tiles per row, each row as tall as its tallest tile, no extra spacing.
+Widget _tilePairs(List<Widget> tiles) => Column(children: [
+      for (var i = 0; i < tiles.length; i += 2)
+        Padding(
+          padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
+          child: IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(child: tiles[i]),
+              const SizedBox(width: 8),
+              Expanded(child: i + 1 < tiles.length ? tiles[i + 1] : const SizedBox.shrink()),
+            ]),
+          ),
+        ),
+    ]);
+
 /// Whether tracking can be trusted right now, so a gap can be explained before it happens.
 class _HealthCard extends ConsumerWidget {
   const _HealthCard(this.st);
@@ -217,15 +232,9 @@ class _HealthCard extends ConsumerWidget {
           const Spacer(),
           if (st.syncing) const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
         ]),
-        const SizedBox(height: 12),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
-          childAspectRatio: 2.6,
-          children: [
+        const SizedBox(height: 10),
+        // Tiles size to their content (a fixed-ratio grid overflowed and left gaps).
+        _tilePairs([
             StatTile(icon: batteryIcon(level, b?.charging), label: 'Battery', value: level == null ? 'Unknown' : '$level%', sub: b?.charging == true ? 'Charging' : (b?.charging == false ? 'On battery' : null), color: batteryColor(level, b?.charging)),
             StatTile(icon: st.gpsOn ? Icons.location_on_rounded : Icons.location_off_rounded, label: 'Location', value: st.gpsOn ? 'On' : 'Off', sub: permText, color: st.gpsOn && st.perm.granted ? kGreen : kRed),
             StatTile(icon: st.net.online ? Icons.wifi_rounded : Icons.wifi_off_rounded, label: 'Internet', value: st.net.online ? st.net.type : 'Offline', sub: st.net.online ? null : 'Saving on phone', color: st.net.online ? kGreen : kAmber),
@@ -236,8 +245,7 @@ class _HealthCard extends ConsumerWidget {
               sub: st.lastSyncAt == null ? null : 'Last ${clock(st.lastSyncAt!.toUtc(), ref.session)}',
               color: st.pending == 0 ? kGreen : kAmber,
             ),
-          ],
-        ),
+        ]),
         for (final t in [...bad, ...warn])
           Padding(
             padding: const EdgeInsets.only(top: 8),

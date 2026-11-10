@@ -342,15 +342,22 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
         Widget tile(_Punch p, int i) => Expanded(
               child: FadeSlideIn(
                 index: i,
-                child: _tile(p, enabled: available.contains(p), time: recorded[p], status: sub[p]!, late: p == _Punch.timeIn && lateMin > 0),
+                child: _tile(p, enabled: available.contains(p), time: recorded[p], status: sub[p]!, late: p == _Punch.timeIn && lateMin > 0, compact: p == _Punch.mealStart || p == _Punch.mealEnd),
               ),
             );
 
         return Column(children: [
           Row(children: [tile(_Punch.timeIn, 0), const SizedBox(width: 12), tile(_Punch.timeOut, 1)]),
           const SizedBox(height: 12),
-          Row(children: [tile(_Punch.mealStart, 2), const SizedBox(width: 12), tile(_Punch.mealEnd, 3)]),
-          const SizedBox(height: 12),
+          // Meal: just the "Meal start" line until it is used. "Meal end" appears once
+          // the meal has started, and the row is dropped for a finished day with no meal.
+          if (!(finished && mealStart == null)) ...[
+            Row(children: [
+              tile(_Punch.mealStart, 2),
+              if (mealStart != null || mealEnd != null) ...[const SizedBox(width: 12), tile(_Punch.mealEnd, 3)],
+            ]),
+            const SizedBox(height: 12),
+          ],
           if (lateMin > 0 && inNow) _lateBanner(lateMin),
           _infoBar(shift: shift, inNow: inNow, finished: finished, onBreak: onBreak, workedMin: workedMin, brk: t.brk, clockIn: clockIn, lateMin: lateMin, dayEnds: dayEnds, flexExt: flexExt),
         ]);
@@ -446,9 +453,10 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
   }
 
   /// Image-style punch card: icon + label, ring/check top-right, bold time, status.
-  Widget _tile(_Punch p, {required bool enabled, required String status, DateTime? time, bool late = false}) {
+  Widget _tile(_Punch p, {required bool enabled, required String status, DateTime? time, bool late = false, bool compact = false}) {
     final c = _tint[p]!;
     final done = time != null;
+    final bare = compact && !done; // unused meal tile: header line only
     final statusColor = late ? kAmber : (done ? kInk.withValues(alpha: 0.7) : kMuted);
     return Semantics(
       button: true,
@@ -460,7 +468,7 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
           opacity: enabled || done ? 1 : 0.55,
           child: GlassPanel(
             radius: 16,
-            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+            padding: EdgeInsets.fromLTRB(14, bare ? 14 : 12, 12, bare ? 14 : 12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 Icon(_icon[p], color: c, size: 20),
@@ -476,6 +484,7 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
                           : Icon(Icons.circle_outlined, key: const ValueKey('idle'), size: 20, color: enabled ? c : const Color(0xFFB8BDD0)),
                 ),
               ]),
+              if (!bare) ...[
               const SizedBox(height: 10),
               AnimatedSwitcher(
                 duration: const Duration(milliseconds: 280),
@@ -488,6 +497,7 @@ class _PunchClockCardState extends ConsumerState<PunchClockCard> {
               ),
               const SizedBox(height: 4),
               Text(status, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: statusColor)),
+              ],
             ]),
           ),
         ),

@@ -9,6 +9,7 @@ import '../../core/nav/menu.dart';
 import '../../core/theme/glass.dart';
 import '../../core/ui/fx.dart';
 import '../profile/profile.dart';
+import 'open_nexa.dart';
 import '../workspace/quick_note.dart';
 
 class _Tab {
@@ -353,6 +354,12 @@ class MenuScreen extends ConsumerWidget {
           ),
         ],
         const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: s == null ? null : () => openNexa(context, ref.read(authProvider.notifier).client, s.tenant),
+          icon: const Icon(Icons.chat_bubble_rounded),
+          label: const Text('Open Nexa'),
+        ),
+        const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: () => ref.read(authProvider.notifier).signOut(),
           icon: const Icon(Icons.logout_rounded),

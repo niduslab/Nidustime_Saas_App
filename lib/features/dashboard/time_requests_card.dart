@@ -12,6 +12,9 @@ const _wallets = <String, ({String label, IconData icon, Color color})>{
   'comp_time': (label: 'Overtime (Comp)', icon: Icons.more_time_rounded, color: Color(0xFFF08A24)),
 };
 
+/// Annual-leave bar, pending chips and recent requests. Flip to true to restore.
+const _showDetails = false;
+
 const _pending = Color(0xFFE09A1A);
 const _rejected = Color(0xFFE5484D);
 
@@ -56,7 +59,7 @@ class _TimeRequestsCardState extends ConsumerState<TimeRequestsCard> {
   @override
   void didUpdateWidget(covariant TimeRequestsCard old) {
     super.didUpdateWidget(old);
-    if (!identical(old.data, widget.data)) _recent = _loadRecent(); // pull-to-refresh
+    if (_showDetails && !identical(old.data, widget.data)) _recent = _loadRecent(); // pull-to-refresh
   }
 
   @override
@@ -82,6 +85,8 @@ class _TimeRequestsCardState extends ConsumerState<TimeRequestsCard> {
             ],
           ]),
         ],
+        if (!_showDetails) const SizedBox(height: 4),
+        if (_showDetails) ...[
         if (annual.isNotEmpty && annual['entitlement_days'] != null) ...[
           const SizedBox(height: 14),
           _annual(annual),
@@ -111,6 +116,7 @@ class _TimeRequestsCardState extends ConsumerState<TimeRequestsCard> {
           },
         ),
         const SizedBox(height: 4),
+        ],
       ]),
     );
   }

@@ -132,7 +132,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       TimeRequestsCard(data: d),
       _todo(context, asList(d['recent_tasks'])),
       _meetings(context, asList(d['meeting_schedules'])),
-      _notices(context, 'Notices', 'No notices right now', asList(d['notices']).map(asMap).where((n) => asStr(n['type']) != 'event').toList(), Icons.campaign_rounded),
+      _notices(context, 'Notices & Events', 'No notices or events right now', (asList(d['notices']).map(asMap).toList()..sort((a, b) => asStr(b['date']).compareTo(asStr(a['date'])))).take(3).toList(), Icons.campaign_rounded),
       _notebook(context, asList(d['recent_notes'])),
       MonthCalendarCard(data: d),
     ];
@@ -279,7 +279,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         width: 36,
                         height: 36,
                         decoration: BoxDecoration(color: const Color(0xFF6D5DF6).withValues(alpha: 0.12), shape: BoxShape.circle),
-                        child: Icon(icon, size: 19, color: const Color(0xFF6D5DF6)),
+                        child: Icon(asStr(n['type']) == 'event' ? Icons.celebration_rounded : icon, size: 19, color: const Color(0xFF6D5DF6)),
                       ),
                       const SizedBox(width: 12),
                       Expanded(

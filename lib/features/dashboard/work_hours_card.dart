@@ -136,13 +136,23 @@ class WorkHoursCard extends ConsumerWidget {
     final outAt = tenantWall(asStr(d['clock_out']));
     final past = asStr(d['date']).compareTo(today) <= 0;
 
+    // "Casual · morning" / "Casual · 09:00–13:00 + 13:00–17:30" etc.
+    final leaves = asList(d['leaves']).map(asMap).toList();
+    String hhmm(String v) => v.length >= 5 ? v.substring(0, 5) : v;
+    final leaveText = leaves.map((l) {
+      final type = asStr(l['type']);
+      final s = asStr(l['start']), e = asStr(l['end']);
+      final part = l['full_day'] == true ? '' : (s.isNotEmpty && e.isNotEmpty ? '${hhmm(s)}–${hhmm(e)}' : (s.isNotEmpty ? 'from ${hhmm(s)}' : 'until ${hhmm(e)}'));
+      return [if (type.isNotEmpty) type, if (part.isNotEmpty) part].join(' · ');
+    }).where((t) => t.isNotEmpty).join(' + ');
+
     String info;
     Color infoColor = kInk;
     if (holiday) {
       info = asStr(d['holiday_name']).isEmpty ? 'Holiday' : 'Holiday · ${asStr(d['holiday_name'])}';
       infoColor = _extraColor;
     } else if (onLeave) {
-      info = 'On leave';
+      info = leaveText.isEmpty ? 'On leave' : 'On leave · $leaveText';
       infoColor = const Color(0xFFE09A1A);
     } else if (inAt != null) {
       info = '${hm12(inAt)} – ${outAt == null ? 'no clock-out' : hm12(outAt)}';
@@ -206,6 +216,7 @@ class WorkHoursCard extends ConsumerWidget {
                     [
                       if (endAt != null) 'Ends ${hm12(endAt)}' else 'Required ${fmtDuration(required)}',
                       if (ext > 0) 'incl. flex +${fmtDuration(ext)}',
+                      if (leaveText.isNotEmpty) 'Leave: $leaveText',
                     ].join(' · '),
                     style: const TextStyle(fontSize: 10.5, color: kMuted, fontWeight: FontWeight.w600),
                   ),

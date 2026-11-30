@@ -25,7 +25,7 @@ class _WeeklyHoursPagerState extends ConsumerState<WeeklyHoursPager> {
 
   Future<Map<String, dynamic>> _week(int back) => _cache.putIfAbsent(back, () async {
         try {
-          final res = await ref.read(authProvider.notifier).client.get('dashboard/employee-work-hours', query: {'week_offset': -back});
+          final res = await ref.read(authProvider.notifier).client.get('dashboard/employee-work-hours', query: {'week_offset': back == 0 ? 0 : -back}); // plain `-back` sends "-0" on web
           return asMap(unwrap(res));
         } catch (e) {
           _cache.remove(back); // let a retry hit the network again

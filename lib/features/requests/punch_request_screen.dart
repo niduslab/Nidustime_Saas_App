@@ -34,7 +34,7 @@ class PunchRequestScreen extends ConsumerWidget {
             onChanged: (v) => set(() => type = v ?? type),
           ),
         Row(children: [
-          Expanded(child: DateField(label: 'Select Date', value: date, onChanged: (v) => set(() => date = v), last: DateTime.now())),
+          Expanded(child: DateField(label: 'Select Date', value: date, onChanged: (v) => set(() => date = v), first: DateTime(2020), last: DateTime.now())),
           const SizedBox(width: 10),
           Expanded(child: TimeField(label: 'Time', value: time, onChanged: (v) => set(() => time = v))),
         ]),

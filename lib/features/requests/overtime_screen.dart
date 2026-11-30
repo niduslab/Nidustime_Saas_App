@@ -32,7 +32,7 @@ class OvertimeScreen extends ConsumerWidget {
         }
 
         return [
-          DateField(label: 'Select Date', value: date, onChanged: (v) => set(() => date = v)),
+          DateField(label: 'Select Date', value: date, first: DateTime(2020), onChanged: (v) => set(() => date = v)),
           Row(children: [
             Expanded(child: TimeField(label: 'Start Time', value: start, onChanged: (v) => set(() => start = v))),
             const SizedBox(width: 10),

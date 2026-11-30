@@ -331,6 +331,10 @@ class _NewProjectSheetState extends ConsumerState<_NewProjectSheet> {
   }
 }
 
+/// Opens a project's detail screen directly (used by the dashboard's Recent Projects).
+Future<void> openProjectDetail(BuildContext context, Map<String, dynamic> project) =>
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => _ProjectDetail(project: project, canCreateSub: false)));
+
 class _ProjectDetail extends ConsumerStatefulWidget {
   const _ProjectDetail({required this.project, required this.canCreateSub});
   final Map<String, dynamic> project;

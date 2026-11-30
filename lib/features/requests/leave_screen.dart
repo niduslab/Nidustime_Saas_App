@@ -246,7 +246,7 @@ class _LeaveScreenState extends ConsumerState<LeaveScreen> {
               child: DateField(
                 label: 'Start Date',
                 value: start,
-                first: today,
+                first: DateTime(2020),
                 onChanged: (v) => set(() {
                   start = v;
                   // Like the web: end date follows the start date when empty or earlier.

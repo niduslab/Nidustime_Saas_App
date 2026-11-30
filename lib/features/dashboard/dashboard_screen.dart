@@ -17,6 +17,7 @@ import 'time_requests_card.dart';
 import 'work_hours_card.dart';
 import '../profile/profile.dart';
 import '../workspace/notebook_screen.dart';
+import '../workspace/projects_screen.dart' show openProjectDetail;
 
 const _pageBg = Color(0xFFF4F5FC);
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -130,7 +131,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final sections = <Widget>[
       _quickActions(context),
       TimeRequestsCard(data: d),
-      _todo(context, asList(d['recent_tasks'])),
+      _recentProjects(context, asList(d['recent_projects'])),
       _meetings(context, asList(d['meeting_schedules'])),
       _notices(context, 'Notices & Events', 'No notices or events right now', (asList(d['notices']).map(asMap).toList()..sort((a, b) => asStr(b['date']).compareTo(asStr(a['date'])))).take(3).toList(), Icons.campaign_rounded),
       _notebook(context, asList(d['recent_notes'])),
@@ -147,35 +148,52 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [header, const SizedBox(height: 14), body]),
       );
 
-  Widget _todo(BuildContext context, List<dynamic> tasks) {
+  Widget _recentProjects(BuildContext context, List<dynamic> projects) {
     final today = tenantToday(ref.read(authProvider).session!);
-    final rows = tasks.map(asMap).take(3).toList();
+    final rows = projects.map(asMap).take(3).toList();
+    Color prioColor(String p) => switch (p) {
+          'urgent' => kRed,
+          'high' => kAmber,
+          'medium' => kBlue,
+          'low' => kGreen,
+          _ => kMuted,
+        };
     return _card(
-      SectionHeader('To-Do List', onViewAll: () => context.go('/projects')),
+      SectionHeader('Recent Projects', onViewAll: () => context.go('/projects')),
       rows.isEmpty
-          ? const _Empty('Nothing to do. Enjoy!')
+          ? const _Empty('No projects yet')
           : Column(children: [
-              for (final t in rows)
+              for (final p in rows)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: Builder(builder: (_) {
-                    final done = const ['completed', 'done'].contains(asStr(t['status']).toLowerCase());
-                    final due = asStr(t['due_date']);
-                    final dueText = due.isEmpty ? asStr(asMap(t['project'])['name']) : (due.startsWith(today) ? 'Due Today' : 'Due ${_fmtDate(due)}');
+                    final due = asStr(p['due_date']);
+                    final dueText = due.isEmpty ? 'No deadline' : (due.startsWith(today) ? 'Due Today' : 'Due ${_fmtDate(due)}');
+                    final prio = asStr(p['priority']).toLowerCase();
+                    final progress = (asDouble(p['progress']) / 100).clamp(0.0, 1.0);
                     return InnerTile(
-                      onTap: () => context.go('/projects'),
-                      child: Row(children: [
-                        Icon(done ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded, color: done ? kGreen : const Color(0xFFB8BDD0), size: 26),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(asStr(t['title']),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: kInk, decoration: done ? TextDecoration.lineThrough : null)),
-                            if (dueText.isNotEmpty) Text(dueText, style: const TextStyle(fontSize: 12.5, color: kMuted, fontWeight: FontWeight.w500)),
-                          ]),
-                        ),
+                      onTap: () => openProjectDetail(context, p),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Row(children: [
+                          Expanded(child: Text(asStr(p['name']), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: kInk))),
+                          if (prio.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            Text(prio[0].toUpperCase() + prio.substring(1), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: prioColor(prio))),
+                          ],
+                        ]),
+                        const SizedBox(height: 2),
+                        Text(dueText, style: const TextStyle(fontSize: 12.5, color: kMuted, fontWeight: FontWeight.w500)),
+                        const SizedBox(height: 8),
+                        Row(children: [
+                          Expanded(
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(value: progress, minHeight: 6, color: kGreen, backgroundColor: const Color(0xFFE3E6EF)),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text('${(progress * 100).round()}%', style: const TextStyle(fontSize: 12, color: kMuted, fontWeight: FontWeight.w600)),
+                        ]),
                       ]),
                     );
                   }),

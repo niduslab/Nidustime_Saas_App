@@ -224,13 +224,13 @@ class _MenuDrawer extends ConsumerWidget {
               const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w800, height: 1.15)),
-                  if (role.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Text(role, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w500))),
+                  Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700, height: 1.2)),
+                  if (role.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3), child: Text(role, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w500, height: 1.35))),
                   const SizedBox(height: 6),
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
                     decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.25), borderRadius: BorderRadius.circular(20)),
-                    child: const Text('View profile', style: TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                    child: const Text('View profile', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
                   ),
                 ]),
               ),
@@ -254,7 +254,7 @@ class _MenuDrawer extends ConsumerWidget {
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         collapsedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         leading: _chip(menuTree[gi].icon, _colorFor(gi)),
-                        title: Text(menuTree[gi].title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: Color(0xFF0F1633))),
+                        title: Text(menuTree[gi].title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15, height: 1.4, color: Color(0xFF0F1633))),
                         iconColor: _colorFor(gi),
                         collapsedIconColor: const Color(0xFF8A91AD),
                         childrenPadding: const EdgeInsets.only(left: 14, bottom: 4),
@@ -269,7 +269,7 @@ class _MenuDrawer extends ConsumerWidget {
           child: ListTile(
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             leading: _chip(Icons.logout_rounded, const Color(0xFFE5484D)),
-            title: const Text('Sign out', style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFFE5484D))),
+            title: const Text('Sign out', style: TextStyle(fontSize: 15, height: 1.4, fontWeight: FontWeight.w600, color: Color(0xFFE5484D))),
             onTap: () => ref.read(authProvider.notifier).signOut(),
           ),
         ),
@@ -309,8 +309,9 @@ class _MenuDrawer extends ConsumerWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: small ? 14 : 15,
-                    fontWeight: selected || bold ? FontWeight.w700 : FontWeight.w500,
+                    fontSize: small ? 13.5 : 15,
+                    height: small ? 1.35 : 1.4,
+                    fontWeight: small ? (selected ? FontWeight.w500 : FontWeight.w400) : (selected || bold ? FontWeight.w600 : FontWeight.w500),
                     color: selected ? color : const Color(0xFF0F1633),
                   ),
                 ),

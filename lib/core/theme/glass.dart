@@ -6,12 +6,29 @@ import 'package:liquid_glass_renderer/liquid_glass_renderer.dart';
 
 const brand = Color(0xFF5B6CFF);
 
+/// App-wide type scale (sizes in logical px).
+///   primary 15 / sub 13.5 / badge 11 / name 16 bold / caption 12 / footer 11.
+/// Colours are left to the theme so light and dark both keep working.
+const _textTheme = TextTheme(
+  headlineSmall: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, height: 1.25),
+  titleLarge: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, height: 1.3),
+  titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, height: 1.35),
+  titleSmall: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.4),
+  bodyLarge: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, height: 1.4),
+  bodyMedium: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w400, height: 1.35),
+  bodySmall: TextStyle(fontSize: 12, fontWeight: FontWeight.w400, height: 1.35),
+  labelLarge: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.4),
+  labelMedium: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, height: 1.35),
+  labelSmall: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, height: 1.3),
+);
+
 ThemeData buildTheme(Brightness b) {
   final scheme = ColorScheme.fromSeed(seedColor: brand, brightness: b);
   return ThemeData(
     useMaterial3: true,
     fontFamily: 'Outfit',
     colorScheme: scheme,
+    textTheme: _textTheme,
     scaffoldBackgroundColor: Colors.transparent,
     appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, elevation: 0, scrolledUnderElevation: 0),
     inputDecorationTheme: _inputTheme(scheme),

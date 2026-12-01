@@ -131,11 +131,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final sections = <Widget>[
       _quickActions(context),
       TimeRequestsCard(data: d),
-      _recentProjects(context, asList(d['recent_projects'])),
       _meetings(context, asList(d['meeting_schedules'])),
       _notices(context, 'Notices & Events', 'No notices or events right now', (asList(d['notices']).map(asMap).toList()..sort((a, b) => asStr(b['date']).compareTo(asStr(a['date'])))).take(3).toList(), Icons.campaign_rounded),
-      _notebook(context, asList(d['recent_notes'])),
-      MonthCalendarCard(data: d),
     ];
     return Column(children: [
       for (var i = 0; i < sections.length; i++)

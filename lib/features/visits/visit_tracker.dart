@@ -318,6 +318,19 @@ class VisitTracker extends StateNotifier<TrackerState> {
     await _record(event: 'tracking_resumed', fix: await env.currentFix());
   }
 
+  /// The server no longer has this visit open (auto-closed as abandoned, or ended elsewhere).
+  /// Stops recording and clears it, otherwise the phone keeps timing and pinging a dead visit.
+  Future<void> discardEnded() async {
+    final v = state.visit;
+    if (v == null || v['server_id'] == null) return; // never uploaded: the start is still queued
+    await _detach();
+    _ops.clear();
+    await _writeOps();
+    state = state.copy(visit: null, pingCount: 0, distance: 0, pending: 0, trail: const []);
+    _lastRecordedFix = null;
+    await _saveState();
+  }
+
   String _asUtcIso(dynamic v) => DateTime.tryParse('${v ?? ''}')?.toUtc().toIso8601String() ?? env.now().toUtc().toIso8601String();
 
   // ---------------------------------------------------------------- listening

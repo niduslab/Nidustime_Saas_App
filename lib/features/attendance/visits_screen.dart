@@ -63,6 +63,12 @@ class _VisitsScreenState extends ConsumerState<VisitsScreen> {
       if (active.isNotEmpty && !st.active && st.closing == null) {
         await tracker.adopt({...active, 'started_at': utcOf(active['started_at'], ref.session)?.toIso8601String()}, intervalSeconds: _interval, maxPerSync: _maxPerSync);
       }
+      // Server closed it (auto-abandoned after the cutoff) but the phone still runs it: drop it.
+      final local = ref.read(visitTrackerProvider).visit;
+      if (local != null && local['server_id'] != null && (active.isEmpty || active['id'] != local['server_id'])) {
+        await tracker.discardEnded();
+        _seeded = false;
+      }
       // Put the part of the route the server already has in front of what this phone holds.
       final now = ref.read(visitTrackerProvider);
       final sid = now.visit?['server_id'];

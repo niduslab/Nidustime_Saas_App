@@ -39,6 +39,7 @@ class _UpdateGateState extends State<UpdateGate> {
           'app': widget.appKey,
           'platform': Platform.isAndroid ? 'android' : 'ios',
           'version': pkg.version,
+          'build': int.tryParse(pkg.buildNumber) ?? 0,
         },
         options: Options(receiveTimeout: const Duration(seconds: 8), sendTimeout: const Duration(seconds: 8)),
       );

@@ -210,8 +210,14 @@ class AuthNotifier extends StateNotifier<AuthState> {
     state = AuthState(session: s, loading: false, baseUrl: baseUrl, tenant: tenant, identifier: identifier);
   }
 
+  /// Set by the app shell: unregisters the push token while the session still works.
+  Future<void> Function()? beforeSignOut;
+
   Future<void> signOut({bool remote = true}) async {
     if (remote && _client != null) {
+      try {
+        await beforeSignOut?.call();
+      } catch (_) {}
       try {
         await _client!.get('logout');
       } catch (_) {}

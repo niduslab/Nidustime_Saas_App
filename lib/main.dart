@@ -1,4 +1,8 @@
 import 'core/reminders/note_reminders.dart';
+import 'core/push/push_service.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import './core/ui/loader.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -85,6 +89,15 @@ final implemented = <String, Widget Function()>{
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await NoteReminders.init();
+  if (!kIsWeb) {
+    try {
+      await Firebase.initializeApp();
+      FirebaseMessaging.onBackgroundMessage(timeBackgroundHandler);
+      await initPushChannel();
+    } catch (e) {
+      debugPrint('Push setup skipped: $e');
+    }
+  }
   runApp(const ProviderScope(child: NidusApp()));
 }
 
@@ -95,6 +108,18 @@ class NidusApp extends ConsumerStatefulWidget {
 }
 
 class _NidusAppState extends ConsumerState<NidusApp> {
+  @override
+  void initState() {
+    super.initState();
+    // Push follows the session: register on sign-in, unregister before sign-out.
+    final push = ref.read(pushServiceProvider);
+    ref.read(authProvider.notifier).beforeSignOut = push.stop;
+    ref.listenManual(authProvider.select((a) => a.session != null), (_, signedIn) {
+      if (signedIn) push.start();
+    });
+    if (ref.read(authProvider).session != null) Future.microtask(push.start);
+  }
+
   late final GoRouter _router = GoRouter(
     navigatorKey: rootNavKey,
     refreshListenable: _AuthListenable(ref),

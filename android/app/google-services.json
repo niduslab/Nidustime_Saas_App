@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "616015862926",
+    "project_id": "nidustime-5b2fc",
+    "storage_bucket": "nidustime-5b2fc.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:616015862926:android:724138375fb4f9b146fddf",
+        "android_client_info": {
+          "package_name": "com.niduslab.nidustime"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCdP71HYajJ6bvi6WmaIB01JlEhJx2Oyn4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

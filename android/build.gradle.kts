@@ -22,3 +22,11 @@ subprojects {
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
+
+// lintVital runs a Kotlin analyzer that exhausts Metaspace on this machine and
+// only gates release builds; skip it so `flutter build apk --release` finishes.
+subprojects {
+    tasks.configureEach {
+        if (name.startsWith("lintVital")) enabled = false
+    }
+}

@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/api/json.dart';
 import '../../core/ui/fx.dart';
@@ -84,7 +85,24 @@ class _VisitsScreenState extends ConsumerState<VisitsScreen> {
     if (mounted) setState(() => _loading = false);
   }
 
+  /// Play "prominent disclosure": shown before any location permission prompt, once until the user agrees.
+  Future<bool> _locationDisclosure() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool('visit_location_disclosure_ok') == true) return true;
+    if (!mounted) return false;
+    final agreed = await confirm(
+      context,
+      'NidusTime collects location data to record your route during an active visit, even when the app is closed or not in use. '
+      'Tracking starts only when you tap Start tracking and stops when you end the visit. '
+      'Your location is used only for your own visit records and is not shared with third parties or used for ads.',
+      action: 'Agree',
+    );
+    if (agreed) await prefs.setBool('visit_location_disclosure_ok', true);
+    return agreed;
+  }
+
   Future<void> _start() async {
+    if (!await _locationDisclosure()) return;
     final purpose = TextEditingController();
     final client = TextEditingController();
     final notes = TextEditingController();

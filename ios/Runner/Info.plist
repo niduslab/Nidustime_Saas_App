@@ -24,6 +24,7 @@
 	<string>While a visit is running, your route is recorded in the background so your company has an accurate record of where you went.</string>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>remote-notification</string>
 		<string>location</string>
 	</array>
 	<key>CFBundleName</key>
@@ -78,5 +79,7 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>
